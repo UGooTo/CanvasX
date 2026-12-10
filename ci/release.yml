@@ -60,7 +60,9 @@ jobs:
           dest = Path("apps/desktop/src-tauri/runtime/python")
           if dest.exists():
               shutil.rmtree(dest)
-          shutil.copytree(Path(sys.prefix), dest)
+          # symlinks=True：macOS 的 Framework 安装里有悬空私有头符号链接，
+          # 默认解引用会报 [Errno 2] 直接失败。
+          shutil.copytree(Path(sys.prefix), dest, symlinks=True)
           PY
           if [ "$RUNNER_OS" = "Windows" ]; then
             PYEXE="$RUNTIME/python/python.exe"

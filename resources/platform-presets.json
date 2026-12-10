@@ -1,0 +1,172 @@
+[
+  {
+    "id": "pdd-main",
+    "platform": "拼多多",
+    "shot_type": "商品主图",
+    "width": 800,
+    "height": 800,
+    "ratio": "1:1",
+    "background": "白底或场景",
+    "constraints": "{\"max_mb\": 1, \"note\": \"首图建议白底，避免牛皮癣\"}"
+  },
+  {
+    "id": "pdd-detail",
+    "platform": "拼多多",
+    "shot_type": "详情长图",
+    "width": 750,
+    "height": 2000,
+    "ratio": "3:8",
+    "background": "自由",
+    "constraints": "{\"note\": \"宽度固定 750，单张高度建议 ≤2000\"}"
+  },
+  {
+    "id": "temu-apparel",
+    "platform": "Temu",
+    "shot_type": "服装主图",
+    "width": 1340,
+    "height": 1785,
+    "ratio": "3:4",
+    "background": "纯白",
+    "constraints": "{\"min_px\": \"1340x1785\", \"note\": \"服装类强制 3:4\"}"
+  },
+  {
+    "id": "temu-main",
+    "platform": "Temu",
+    "shot_type": "商品主图",
+    "width": 1600,
+    "height": 1600,
+    "ratio": "1:1",
+    "background": "纯白",
+    "constraints": "{\"note\": \"严禁文字、水印、边框\"}"
+  },
+  {
+    "id": "tiktok-main",
+    "platform": "TikTok Shop",
+    "shot_type": "商品主图",
+    "width": 1080,
+    "height": 1080,
+    "ratio": "1:1",
+    "background": "纯白",
+    "constraints": "{\"note\": \"纯白底、商品占比 ≥70%\"}"
+  },
+  {
+    "id": "tiktok-detail",
+    "platform": "TikTok Shop",
+    "shot_type": "详情图",
+    "width": 1080,
+    "height": 1440,
+    "ratio": "3:4",
+    "background": "自由",
+    "constraints": "{\"note\": \"避免非英文营销文案\"}"
+  },
+  {
+    "id": "douyin-main",
+    "platform": "抖音小店",
+    "shot_type": "商品主图",
+    "width": 800,
+    "height": 800,
+    "ratio": "1:1",
+    "background": "白底",
+    "constraints": "{\"note\": \"首图白底，禁止拼图\"}"
+  },
+  {
+    "id": "douyin-portrait",
+    "platform": "抖音小店",
+    "shot_type": "竖版主图",
+    "width": 750,
+    "height": 1000,
+    "ratio": "3:4",
+    "background": "自由",
+    "constraints": "{\"note\": \"信息流展示用\"}"
+  },
+  {
+    "id": "amazon-main",
+    "platform": "亚马逊",
+    "shot_type": "主图 MAIN",
+    "width": 1600,
+    "height": 1600,
+    "ratio": "1:1",
+    "background": "绝对纯白 RGB(255,255,255)",
+    "constraints": "{\"note\": \"严禁文字/水印/Logo/边框/模特（部分类目），商品占比 ≥85%\", \"strict\": true}"
+  },
+  {
+    "id": "amazon-detail",
+    "platform": "亚马逊",
+    "shot_type": "副图/详情",
+    "width": 1600,
+    "height": 1600,
+    "ratio": "1:1",
+    "background": "自由",
+    "constraints": "{\"note\": \"可含场景与信息图\"}"
+  },
+  {
+    "id": "taobao-main",
+    "platform": "淘宝",
+    "shot_type": "商品主图",
+    "width": 800,
+    "height": 800,
+    "ratio": "1:1",
+    "background": "自由",
+    "constraints": "{\"note\": \"第 5 张建议白底\"}"
+  },
+  {
+    "id": "taobao-white",
+    "platform": "淘宝",
+    "shot_type": "第5张白底图",
+    "width": 800,
+    "height": 800,
+    "ratio": "1:1",
+    "background": "白底",
+    "constraints": "{\"note\": \"用于活动流量入口\"}"
+  },
+  {
+    "id": "jd-main",
+    "platform": "京东",
+    "shot_type": "商品主图",
+    "width": 800,
+    "height": 800,
+    "ratio": "1:1",
+    "background": "白底",
+    "constraints": "{\"note\": \"主图白底，禁止水印\"}"
+  },
+  {
+    "id": "jd-detail-pc",
+    "platform": "京东",
+    "shot_type": "PC 详情",
+    "width": 790,
+    "height": 2000,
+    "ratio": "790固定宽",
+    "background": "自由",
+    "constraints": "{\"note\": \"PC 端宽度 790\"}"
+  },
+  {
+    "id": "jd-detail-mobile",
+    "platform": "京东",
+    "shot_type": "移动详情",
+    "width": 750,
+    "height": 2000,
+    "ratio": "750固定宽",
+    "background": "自由",
+    "constraints": "{\"note\": \"移动端宽度 750\"}"
+  },
+  {
+    "id": "wechat-main",
+    "platform": "微信小店",
+    "shot_type": "商品主图",
+    "width": 800,
+    "height": 800,
+    "ratio": "1:1",
+    "background": "自由",
+    "constraints": "{\"note\": \"避免牛皮癣\"}"
+  },
+  {
+    "id": "wechat-detail",
+    "platform": "微信小店",
+    "shot_type": "详情长图",
+    "width": 750,
+    "height": 2000,
+    "ratio": "3:8",
+    "background": "自由",
+    "constraints": "{\"note\": \"宽 750，单张 ≤2000px，严禁站外引流信息\"}"
+  }
+]

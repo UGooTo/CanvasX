@@ -1,0 +1,37 @@
+[
+  {
+    "id": "tpl-white-main",
+    "name": "白底主图 · 标准",
+    "category": "ecommerce",
+    "content": "电商产品白底主图，{{product}}，纯白无缝背景，柔和均匀棚拍光，商品居中占比 80%，高清细节、材质真实、无阴影噪点、无文字无水印，{{platform}} 平台 {{size}} 规格。",
+    "variables": "[\"product\", \"platform\", \"size\"]"
+  },
+  {
+    "id": "tpl-selling-point",
+    "name": "卖点详情图",
+    "category": "ecommerce",
+    "content": "为 {{product}} 生成一张电商卖点详情图，突出 {{selling_points}}，版式整洁、留白充足、字体层级清晰，{{platform}} 详情图 {{size}} 规格。",
+    "variables": "[\"product\", \"selling_points\", \"platform\", \"size\"]"
+  },
+  {
+    "id": "tpl-nine-grid",
+    "name": "九宫格多机位",
+    "category": "ecommerce",
+    "content": "为 {{product}} 生成 3x3 九宫格多机位产品图：正面、45°、侧面、俯视、背面、细节特写、使用场景、尺寸对比、包装展示。风格统一、光线一致，{{platform}} 规格。",
+    "variables": "[\"product\", \"platform\"]"
+  },
+  {
+    "id": "tpl-scene",
+    "name": "场景氛围图",
+    "category": "ecommerce",
+    "content": "{{product}} 置于 {{scene}} 场景中，自然光、生活化构图、真实质感，突出使用情境，不出现文字与水印，{{platform}} {{size}}。",
+    "variables": "[\"product\", \"scene\", \"platform\", \"size\"]"
+  },
+  {
+    "id": "tpl-detail-long",
+    "name": "详情长图 · 分段",
+    "category": "ecommerce",
+    "content": "为 {{product}} 生成竖版详情长图，从上到下依次：核心卖点、材质细节、尺寸参数、使用场景、包装清单。每段留白清晰，{{platform}} {{size}}。",
+    "variables": "[\"product\", \"platform\", \"size\"]"
+  }
+]

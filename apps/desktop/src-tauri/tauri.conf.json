@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "CanvasX",
+  "version": "0.1.0",
+  "identifier": "cn.ugooto.canvasx",
+  "build": {
+    "beforeDevCommand": "npm --prefix ../../web run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm --prefix ../../web run build",
+    "frontendDist": "../../web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "CanvasX · 电商批量出图工作台",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 700,
+        "center": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: https: http://127.0.0.1:8787; connect-src 'self' http://127.0.0.1:8787 https://auth.ugooto.cn https://api.ugooto-ai.com; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": ["icons/icon.ico", "icons/icon.icns", "icons/icon.png"],
+    "resources": ["../../../resources/*", "runtime/**/*"],
+    "copyright": "Copyright © 2026 yuguding",
+    "category": "Productivity",
+    "shortDescription": "电商批量产品图与详情图生成",
+    "longDescription": "CanvasX - 本地桌面电商出图工作台，重计算在本地，身份与账本在云端",
+    "macOS": { "minimumSystemVersion": "11.0" },
+    "windows": { "wix": null, "nsis": { "languages": ["SimpChinese", "English"], "displayLanguageSelector": true } }
+  }
+}

@@ -1,0 +1,81 @@
+name: CanvasX Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: ${{ matrix.target }} }
+
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+
+      - name: Install frontend deps
+        run: npm --prefix apps/web ci
+
+      - name: Install desktop deps
+        run: npm --prefix apps/desktop ci
+
+      - name: Build sidecar runtime
+        shell: bash
+        run: |
+          set -e
+          RUNTIME=apps/desktop/src-tauri/runtime
+          mkdir -p "$RUNTIME/sidecar" "$RUNTIME/python"
+          cp -R apps/sidecar/canvasx "$RUNTIME/sidecar/"
+          cp apps/sidecar/run.py "$RUNTIME/sidecar/"
+          cp apps/sidecar/requirements.txt "$RUNTIME/sidecar/"
+          # 复制 setup-python 提供的完整解释器（含标准库 / DLL）。
+          # 用 Python 自身做跨平台复制，避免 Git Bash 处理 Windows 路径出错。
+          python - <<'PY'
+          import shutil, sys
+          from pathlib import Path
+          shutil.copytree(Path(sys.prefix),
+                          Path("apps/desktop/src-tauri/runtime/python"),
+                          dirs_exist_ok=True)
+          PY
+          # 依赖装进随包分发的解释器，运行时不依赖宿主 Python
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            "$RUNTIME/python/python.exe" -m pip install --no-cache-dir -r apps/sidecar/requirements.txt
+          else
+            "$RUNTIME/python/bin/python3" -m pip install --no-cache-dir -r apps/sidecar/requirements.txt
+          fi
+
+      - name: Build & release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 签名相关 Secrets（可选，未配置则产出未签名内测包）
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: 'CanvasX ${{ github.ref_name }}'
+          releaseDraft: true
+          args: --target ${{ matrix.target }}

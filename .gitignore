@@ -1,0 +1,60 @@
+# ── 凭据：绝不入库 ──────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.sk
+secrets/
+credentials/
+*_secret*
+*master_key*
+
+# ── Python sidecar ─────────────────────────────────────────
+apps/sidecar/.venv/
+apps/sidecar/__pycache__/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+apps/sidecar/data/
+apps/sidecar/logs/
+
+# ── 前端 ───────────────────────────────────────────────────
+node_modules/
+apps/web/dist/
+apps/desktop/dist/
+.vite/
+*.tsbuildinfo
+
+# ── Tauri / Rust ───────────────────────────────────────────
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/binaries/
+# 打包脚本生成的完整 Python 运行时（数百 MB，绝不入库）
+apps/desktop/src-tauri/runtime/
+apps/desktop/src-tauri/*.db
+
+# ── 运行时数据 ─────────────────────────────────────────────
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+output/
+logs/
+*.log
+_temp/
+_*.py
+_*.txt
+_*.ps1
+
+# ── 系统 ───────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp

@@ -29,7 +29,10 @@
     "active": true,
     "targets": "all",
     "icon": ["icons/icon.ico", "icons/icon.icns", "icons/icon.png"],
-    "resources": ["../../../resources/*", "runtime/**/*"],
+    "resources": {
+      "../../../resources/": "resources/",
+      "runtime/": "runtime/"
+    },
     "copyright": "Copyright © 2026 yuguding",
     "category": "Productivity",
     "shortDescription": "电商批量产品图与详情图生成",

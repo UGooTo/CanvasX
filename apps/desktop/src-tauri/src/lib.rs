@@ -3,28 +3,71 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use tauri::{AppHandle, Manager};
 
+/// 启动诊断日志：只记路径与判定结果，不含任何凭据。
+/// 优先写 %APPDATA%/CanvasX/desktop.log；失败则退回 exe 同目录。
+fn dlog(msg: &str) {
+    use std::io::Write;
+    let mut targets: Vec<PathBuf> = Vec::new();
+    if let Ok(base) = std::env::var("APPDATA") {
+        targets.push(PathBuf::from(base).join("CanvasX").join("desktop.log"));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            targets.push(dir.join("desktop.log"));
+        }
+    }
+    for path in targets {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = writeln!(f, "{}", msg);
+            return;
+        }
+    }
+}
+
 /// 定位 Python sidecar 运行时。
-/// 发布版：从打包资源目录 runtime/ 读取（由 scripts/build-* 预先准备）。
-/// 开发版：回退到源码树 apps/sidecar/run.py + 便携 python。
+/// 顺序：exe 同目录（NSIS/安装后布局）→ Tauri 资源目录 → 源码树（开发态）。
 fn locate_runtime(app: &AppHandle) -> (PathBuf, PathBuf) {
+    dlog("[boot] locate_runtime entered");
+    let py_name = if cfg!(windows) {
+        "python/pythonw.exe"
+    } else {
+        "python/bin/python3"
+    };
+
+    let mut bases: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            bases.push(dir.to_path_buf());
+        }
+    }
     if let Ok(dir) = app.path().resource_dir() {
-        let py = if cfg!(windows) {
-            dir.join("runtime/python/pythonw.exe")
-        } else {
-            dir.join("runtime/python/bin/python3")
-        };
-        let script = dir.join("runtime/sidecar/run.py");
+        bases.push(dir);
+    }
+
+    for base in &bases {
+        let py = base.join("runtime").join(py_name);
+        let script = base.join("runtime").join("sidecar").join("run.py");
+        dlog(&format!(
+            "candidate base={:?} py={} script={}",
+            base,
+            py.exists(),
+            script.exists()
+        ));
         if py.exists() && script.exists() {
             return (py, script);
         }
     }
+
     let cwd = std::env::current_dir().unwrap_or_default();
-    let py = if cfg!(windows) {
-        cwd.join("python/pythonw.exe")
-    } else {
-        cwd.join("python/bin/python3")
-    };
-    (py, cwd.join("apps/sidecar/run.py"))
+    dlog(&format!("fallback cwd={:?}", cwd));
+    (cwd.join(py_name), cwd.join("apps/sidecar/run.py"))
 }
 
 fn spawn_sidecar(app: &AppHandle) {
@@ -67,13 +110,20 @@ fn sidecar_status() -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    // 发布版没有控制台，panic / 启动错误必须落日志，否则用户只看到「双击没反应」。
+    std::panic::set_hook(Box::new(|info| {
+        dlog(&format!("[panic] {}", info));
+    }));
+    dlog("[boot] run() entered");
+    let res = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             spawn_sidecar(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![open_external, sidecar_status])
-        .run(tauri::generate_context!())
-        .expect("error while running CanvasX");
+        .run(tauri::generate_context!());
+    if let Err(e) = res {
+        dlog(&format!("[fatal] {}", e));
+    }
 }

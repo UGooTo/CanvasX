@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- CanvasX macOS 硬编码权限。
+     sidecar 是随包分发的 Python 解释器 + 加载 .so/.dylib 的扩展模块，
+     在 hardened runtime 下必须显式放行，否则进程起不来或被 Gatekeeper 杀掉。 -->
+<plist version="1.0">
+<dict>
+  <!-- 允许 Python 解释器 JIT / 可写可执行内存 -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <!-- 随包 Python 加载的 .so 与主程序签名不一致，需关闭库校验 -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+  <!-- sidecar 只做本机 HTTP 与出站 HTTPS -->
+  <key>com.apple.security.network.client</key>
+  <true/>
+  <key>com.apple.security.network.server</key>
+  <true/>
+</dict>
+</plist>

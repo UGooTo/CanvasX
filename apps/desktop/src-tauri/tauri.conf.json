@@ -34,7 +34,7 @@
     "category": "Productivity",
     "shortDescription": "电商批量产品图与详情图生成",
     "longDescription": "CanvasX - 本地桌面电商出图工作台，重计算在本地，身份与账本在云端",
-    "macOS": { "minimumSystemVersion": "11.0" },
+    "macOS": { "minimumSystemVersion": "11.0", "entitlements": "entitlements.plist" },
     "windows": { "wix": null, "nsis": { "languages": ["SimpChinese", "English"], "displayLanguageSelector": true } }
   }
 }

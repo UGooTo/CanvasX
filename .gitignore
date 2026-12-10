@@ -58,3 +58,7 @@ desktop.ini
 .idea/
 .vscode/
 *.swp
+
+# ── 本地构建产物 / CI 下载物（不入库）───────────────────────
+release/
+dist-artifacts/

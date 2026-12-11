@@ -601,35 +601,96 @@ async def delete_asset(asset_id: str, user: UserCtx = Depends(current_user)):
     return {"ok": True}
 
 
-@router.get("/online-assets")
-async def online_assets(user: UserCtx = Depends(current_user)):
-    """在线资产库：接入开源图库 anhao/ai-pose-gallery-zh（仅元数据与来源，不镜像图片）。
+@router.get("/online-assets/catalog")
+async def online_catalog(request: Request, user: UserCtx = Depends(current_user),
+                         kind: str = "", category: str = "", q: str = "",
+                         offset: int = 0, limit: int = 48):
+    """在线资产库目录（metadata-only，不含图片）。过滤下推到本层，不做前端全量拉取。"""
+    from ..config import RESOURCE_DIR
+    limit = max(1, min(limit, 100))
+    f = RESOURCE_DIR / "online-catalog.json"
+    if not f.exists():
+        return {"ok": True, "assets": [], "total": 0, "offset": offset, "limit": limit,
+                "kinds": [], "categories": [], "metadataOnly": True,
+                "warning": "在线目录尚未构建（运行 scripts/build-catalog.mjs）", "offline": True}
+    try:
+        cat = json.loads(f.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise HTTPException(500, f"目录读取失败: {exc}") from exc
 
-    说明：该仓库含 12,022 张本地高清图 + 6,162 条中文索引，图库图片版权归原作者，
-    禁止打包倒卖；本应用只做「来源接入 + 原站在线浏览」，不批量下载。
-    """
+    assets = cat.get("assets", [])
+    if kind:
+        assets = [a for a in assets if a.get("kind") == kind]
+    if category:
+        assets = [a for a in assets if a.get("category") == category]
+    if q:
+        ql = q.lower()
+        assets = [a for a in assets
+                  if ql in (a.get("title", "") + a.get("prompt", "") + " ".join(a.get("tags", []))).lower()]
+    total = len(assets)
+    page = assets[offset:offset + limit]
     return {
-        "name": "AI 姿势参考图库（中文版）",
-        "repo": "https://github.com/anhao/ai-pose-gallery-zh",
-        "demo": "https://ai-pose-gallery.anhao.app/",
-        "license_note": "仅个人学习/合法创作；含 18+ 内容默认 SFW 隐藏；版权归原作者，禁止倒卖。",
-        "categories": [
-            {"name": "姿势库（白模）", "count": 1439, "url": "https://ai-pose-gallery.pages.dev/"},
-            {"name": "姿势深度图库", "count": 1439, "url": "https://ai-pose-depth-gallery.pages.dev/"},
-            {"name": "服装库", "count": 1407, "url": "https://ai-costume-gallery.pages.dev/"},
-            {"name": "人像库", "count": 1499, "url": "https://ai-portrait-gallery.pages.dev/"},
-        ],
+        "ok": True, "assets": page, "total": total, "offset": offset, "limit": limit,
+        "kinds": sorted({a.get("kind") for a in cat.get("assets", []) if a.get("kind")}),
+        "categories": sorted({a.get("category") for a in cat.get("assets", []) if a.get("category")}),
+        "metadataOnly": cat.get("metadataOnly", True),
+        "source": cat.get("source"), "license": cat.get("license"), "licenseUrl": cat.get("licenseUrl"),
     }
 
 
 # ── 资产库（提示词 / 工作流等文档类资产，dx-canvas-asset-library/v1）──
-@router.get("/asset-library")
-async def asset_library(user: UserCtx = Depends(current_user)):
+def _lib_file(s: Settings):
+    return s.data_dir / "asset-library.json"
+
+
+def _seed_library(s: Settings) -> None:
     from ..config import RESOURCE_DIR
-    path = RESOURCE_DIR / "asset-library.json"
-    if not path.exists():
-        return {"format": "dx-canvas-asset-library/v1", "items": [], "groups": []}
+    f = _lib_file(s)
+    seed = RESOURCE_DIR / "asset-library.json"
+    doc = {"format": "dx-canvas-asset-library/v1", "items": [], "groups": [], "version": 1}
+    if seed.exists():
+        try:
+            doc = json.loads(seed.read_text(encoding="utf-8"))
+        except Exception:
+            doc = {"format": "dx-canvas-asset-library/v1", "items": [], "groups": [], "version": 1}
+        doc["version"] = 1
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+
+@router.get("/asset-library")
+async def asset_library(request: Request):
+    s = get_settings()
+    if not _lib_file(s).exists():
+        _seed_library(s)
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        raise HTTPException(500, f"资产库读取失败: {exc}") from exc
+        doc = json.loads(_lib_file(s).read_text(encoding="utf-8"))
+    except Exception:
+        doc = {"format": "dx-canvas-asset-library/v1", "items": [], "groups": [], "version": 1}
+    doc.setdefault("version", 1)
+    return doc
+
+
+class LibraryDoc(BaseModel):
+    version: int = 1
+    items: list[dict] = Field(default_factory=list)
+    groups: list[dict] = Field(default_factory=list)
+
+
+@router.put("/asset-library")
+async def save_asset_library(body: LibraryDoc, request: Request, user: UserCtx = Depends(current_user)):
+    s = get_settings()
+    f = _lib_file(s)
+    if not f.exists():
+        _seed_library(s)
+    try:
+        cur = json.loads(f.read_text(encoding="utf-8"))
+    except Exception:
+        cur = {"version": 1}
+    cur_ver = cur.get("version", 1)
+    if body.version != cur_ver:
+        raise HTTPException(409, f"版本冲突：本地 {body.version} / 服务端 {cur_ver}，请刷新后重试")
+    doc = {"format": "dx-canvas-asset-library/v1", "items": body.items,
+           "groups": body.groups, "version": cur_ver + 1}
+    f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    return doc

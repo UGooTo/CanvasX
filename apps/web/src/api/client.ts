@@ -33,6 +33,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   get: <T>(p: string) => call<T>('GET', p),
   post: <T>(p: string, body: unknown) => call<T>('POST', p, body),
+  put: <T>(p: string, body: unknown) => call<T>('PUT', p, body),
 }
 
 export const shell = {

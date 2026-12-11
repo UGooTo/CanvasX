@@ -100,8 +100,8 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
       <aside className="settings-side">
         <div className="sx">平台列表</div>
         <button className="platform-item on">
-          <span className="platform-logo">C</span>
-          <div><b>CanvasX API</b><small>{st?.base_url || '—'}</small></div>
+          <img className="platform-logo" src="/platform-yugu.png" alt="" />
+          <div><b>鱼骨API</b><small>{st?.base_url || '—'}</small></div>
         </button>
         <div className="sx">CLI 设置</div>
         <div className="cli-flag">未启用 · 桌面版不依赖本地 CLI</div>
@@ -111,18 +111,18 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
         <section className="card">
           <h2>平台信息 <span className="tag">Key 只存内存，不落盘、不记录</span></h2>
           <div className="row">
-            <div className="field"><label className="label">平台名称</label><input className="input" value="CanvasX API" readOnly /></div>
-            <div className="field"><label className="label">平台 ID</label><input className="input mono" value="canvasx-api" readOnly /></div>
+            <div className="field"><label className="label">平台名称</label><input className="input" value="鱼骨API" readOnly /></div>
+            <div className="field"><label className="label">平台 ID</label><input className="input mono" value="ugooto-token-pool" readOnly /></div>
           </div>
           <div className="field">
-            <label className="label">请求地址（默认固定，改动需验证码）</label>
+            <label className="label">默认官方算力池，更换请联系交流群获取验证码</label>
             <div className="row tight">
               <input className="input" value={base} onChange={e => setBase(e.target.value)}
                 disabled={!!st?.locked} style={{ flex: 1 }} />
               <button className="btn" onClick={() => { setPendingBase(base); setAskCode(true) }}>解锁</button>
             </div>
             <div className="muted small" style={{ marginTop: 6 }}>
-              默认：{st?.default_base_url || 'https://api.ugooto-ai.com/v1'} · {st?.locked ? '已锁定' : '未锁定'}
+              默认：https://api.ugooto-ai.com/v1（官方算力池） · {st?.locked ? '已锁定' : '未锁定'}
             </div>
           </div>
           <div className="field">

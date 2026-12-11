@@ -22,6 +22,17 @@
       "createdBy": "eb209a3a-2d9b-43db-95ce-d1196c0f00c0",
       "createdAt": 1796966190356,
       "updatedAt": 1796966190356
+    },
+    {
+      "id": "wf-ecom-01",
+      "kind": "workflow",
+      "mediaKind": "image",
+      "title": "电商商品主图 · 生图工作流（开源模板）",
+      "prompt": "商品白底主图 → 需求扩写 → 生图 → 平台尺寸适配。节点链：提示词(商品描述) → SKU 循环 → 生成图片 → 输出导出；可在画布右侧检查器里切换生图模型与尺寸。",
+      "promptRole": "workflow-ecommerce",
+      "createdBy": "system",
+      "createdAt": 1796966190356,
+      "updatedAt": 1796966190356
     }
   ],
   "groups": []

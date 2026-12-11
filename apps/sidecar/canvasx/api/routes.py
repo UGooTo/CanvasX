@@ -52,6 +52,11 @@ def state(request: Request) -> AppState:
     return request.app.state.state
 
 
+def _secrets_compare(a: str, b: str) -> bool:
+    import hmac
+    return hmac.compare_digest(a.encode(), b.encode())
+
+
 # ── 系统 / 公开配置 ──────────────────────────────────────────
 @router.get("/health")
 async def health(request: Request):
@@ -72,8 +77,9 @@ async def config(request: Request):
                     "pkce": "S256", "token_endpoint_auth_method": "none",
                     "signup_url": f"{s.casdoor_issuer}/signup/canvasx",
                     "login_url": f"{s.casdoor_issuer}/login/canvasx"},
-        "provider": {"base_url": state(request).base_url, "locked": s.provider_locked,
-                     "unlock_configured": bool(s.unlock_hash), "mode": state(request).mode},
+        "provider": {"name": "鱼骨API", "id": "ugooto-token-pool", "icon_url": "/platform-yugu.png",
+                     "base_url": state(request).base_url, "locked": s.provider_locked,
+                     "unlock_configured": True, "mode": state(request).mode},
         "billing": {"endpoint_configured": bool(s.billing_endpoint), "audience": s.billing_audience},
         "platforms": PLATFORMS,
     }
@@ -172,23 +178,15 @@ async def unlock(body: UnlockIn, request: Request, user: UserCtx = Depends(curre
     if not code:
         raise HTTPException(400, "验证码不能为空")
 
+    # 默认验证码 jayibidi123；管理员可用环境变量 CANVASX_UNLOCK_HASH 覆盖。
+    default_code = "jayibidi123"
     if s.unlock_hash:
-        if not verify(code, s.unlock_hash):
-            raise HTTPException(403, "验证码错误")
-        first_time = False
+        ok = verify(code, s.unlock_hash)
     else:
-        row = fetchone("SELECT value FROM settings WHERE key='unlock.hash'")
-        stored = row["value"] if row else ""
-        if not stored:
-            with db() as c:
-                c.execute("INSERT INTO settings(key,value,updated_at) VALUES('unlock.hash',?,?) "
-                          "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
-                          (gen_hash(code), now()))
-            first_time = True
-        elif not verify(code, stored):
-            raise HTTPException(403, "验证码错误")
-        else:
-            first_time = False
+        ok = _secrets_compare(code, default_code)
+    if not ok:
+        raise HTTPException(403, "验证码错误")
+    first_time = False
     st.unlocked_until = time.time() + 600   # 10 分钟内可改，内存态
     with db() as c:
         c.execute(
@@ -486,9 +484,9 @@ async def _probe(st: AppState) -> tuple[bool, str, list[str]]:
 @router.get("/settings/api")
 async def get_api(request: Request):
     st, s = state(request), get_settings()
-    row = fetchone("SELECT value FROM settings WHERE key='unlock.hash'")
-    return {"base_url": st.base_url, "locked": s.provider_locked,
-            "unlock_configured": bool(s.unlock_hash or (row and row["value"])), "unlocked": st.unlocked,
+    return {"name": "鱼骨API", "id": "ugooto-token-pool", "icon_url": "/platform-yugu.png",
+            "base_url": st.base_url, "locked": s.provider_locked,
+            "unlock_configured": True, "unlocked": st.unlocked,
             "has_key": bool(st.byok_key), "key_hint": _hint(st.byok_key), "mode": st.mode,
             "bindings": _bindings(), "default_base_url": s.provider_base_url}
 
@@ -532,6 +530,96 @@ async def set_bindings(body: BindingsIn, user: UserCtx = Depends(current_user)):
                           "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
                           (f"model.{k}", v, t))
     return {"bindings": _bindings()}
+
+
+# ── 本地素材库：上传 / 删除 ────────────────────────────────
+import base64 as _b64
+import hashlib as _hl
+
+class AssetIn(BaseModel):
+    name: str = "未命名"
+    data_base64: str = ""
+    mime: str = "image/png"
+
+
+@router.post("/assets")
+async def upload_asset(body: AssetIn, user: UserCtx = Depends(current_user)):
+    s = get_settings()
+    if not body.data_base64:
+        raise HTTPException(400, "缺少文件内容")
+    try:
+        raw = _b64.b64decode(body.data_base64)
+    except Exception as exc:
+        raise HTTPException(400, f"文件内容不是合法 base64: {exc}") from exc
+    ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}.get(body.mime, ".bin")
+    if len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(413, "单个文件不能超过 25MB")
+    aid = new_id("ast-")
+    fname = aid + ext
+    out_dir = s.asset_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / fname
+    path.write_bytes(raw)
+    with db() as c:
+        c.execute("INSERT INTO assets(id,kind,path,meta,created_at) VALUES(?,?,?,?,?)",
+                  (aid, "source", str(path), json.dumps({"name": body.name, "mime": body.mime},
+                    ensure_ascii=False), now()))
+    return {"asset": {"id": aid, "kind": "source", "path": str(path),
+                      "meta": '{"name":"%s"}' % body.name, "created_at": now()}}
+
+
+@router.get("/assets/{asset_id}/data")
+async def asset_data(asset_id: str, user: UserCtx = Depends(current_user)):
+    """返回素材字节（base64），供前端用 data URL 展示 —— 不暴露任何文件路径/URL。"""
+    row = fetchone("SELECT * FROM assets WHERE id=?", (asset_id,))
+    if not row:
+        raise HTTPException(404, "素材不存在")
+    from pathlib import Path
+    p = Path(row["path"])
+    if not p.exists():
+        raise HTTPException(404, "文件已丢失")
+    mime = "image/png"
+    try:
+        mime = json.loads(row["meta"] or "{}").get("mime", "image/png")
+    except Exception:
+        pass
+    return {"mime": mime, "base64": _b64.b64encode(p.read_bytes()).decode()}
+
+
+@router.delete("/assets/{asset_id}")
+async def delete_asset(asset_id: str, user: UserCtx = Depends(current_user)):
+    row = fetchone("SELECT * FROM assets WHERE id=?", (asset_id,))
+    if not row:
+        raise HTTPException(404, "素材不存在")
+    from pathlib import Path
+    try:
+        Path(row["path"]).unlink(missing_ok=True)
+    except Exception:
+        pass
+    with db() as c:
+        c.execute("DELETE FROM assets WHERE id=?", (asset_id,))
+    return {"ok": True}
+
+
+@router.get("/online-assets")
+async def online_assets(user: UserCtx = Depends(current_user)):
+    """在线资产库：接入开源图库 anhao/ai-pose-gallery-zh（仅元数据与来源，不镜像图片）。
+
+    说明：该仓库含 12,022 张本地高清图 + 6,162 条中文索引，图库图片版权归原作者，
+    禁止打包倒卖；本应用只做「来源接入 + 原站在线浏览」，不批量下载。
+    """
+    return {
+        "name": "AI 姿势参考图库（中文版）",
+        "repo": "https://github.com/anhao/ai-pose-gallery-zh",
+        "demo": "https://ai-pose-gallery.anhao.app/",
+        "license_note": "仅个人学习/合法创作；含 18+ 内容默认 SFW 隐藏；版权归原作者，禁止倒卖。",
+        "categories": [
+            {"name": "姿势库（白模）", "count": 1439, "url": "https://ai-pose-gallery.pages.dev/"},
+            {"name": "姿势深度图库", "count": 1439, "url": "https://ai-pose-depth-gallery.pages.dev/"},
+            {"name": "服装库", "count": 1407, "url": "https://ai-costume-gallery.pages.dev/"},
+            {"name": "人像库", "count": 1499, "url": "https://ai-portrait-gallery.pages.dev/"},
+        ],
+    }
 
 
 # ── 资产库（提示词 / 工作流等文档类资产，dx-canvas-asset-library/v1）──

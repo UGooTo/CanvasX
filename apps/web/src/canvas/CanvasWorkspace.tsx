@@ -237,7 +237,7 @@ function Workspace() {
   /* 资产库（提示词预设，dx-canvas-asset-library/v1） */
   useEffect(() => {
     api.get<{ items: { id: string; kind: string; title: string; prompt: string; promptRole?: string }[] }>('/asset-library')
-      .then(r => setLib((r.items || []).filter(i => i.kind === 'prompt')))
+      .then(r => setLib((r.items || []).filter(i => i.kind === 'prompt' || i.kind === 'workflow')))
       .catch(() => setLib([]))
   }, [])
 

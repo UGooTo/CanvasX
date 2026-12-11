@@ -94,7 +94,11 @@ export default function App() {
           <button className={`btn ${showSettings ? 'btn-primary' : ''}`} style={{ width: '100%' }} onClick={() => setShowSettings(true)}>
             ⚙ {t('settings')}
           </button>
-          <div style={{ marginTop: 10 }}>CanvasX v0.1.0 · yuguding</div>
+          <div className="foot-links">
+            <span>CanvasX © 2026 鱼骨智能（UGooTo）</span>
+            <a href="https://www.ugooto.cn/" target="_blank" rel="noreferrer">官网</a>
+            <a href="https://github.com/UGooTo" target="_blank" rel="noreferrer">Github开源总站</a>
+          </div>
         </div>
       </aside>
 
@@ -130,7 +134,7 @@ export default function App() {
               {page === 'batch' && <BatchBoard config={config} keyReady={keyReady} onNeedKey={() => setShowSettings(true)} />}
               {page === 'canvas' && <CanvasWorkspace />}
               {page === 'assets-mine' && <AssetsMine />}
-              {page === 'assets-online' && <Placeholder title={t('nav_assets_online')} note="云端资产库接入账号后开放，本地资产不受影响。" />}
+              {page === 'assets-online' && <AssetsOnline />}
               {page === 'workspace-canvas' && <WorkspaceCanvas />}
               {page === 'vip' && <Placeholder title={t('nav_vip')} note="本版本不做扣费与订阅，仅保留入口。" />}
               {page === 'plugins' && <Plugins />}
@@ -194,26 +198,109 @@ function ProjectCreate() {
   )
 }
 
+type AssetRow = { id: string; kind: string; path: string; meta: string; created_at: string }
+
 function AssetsMine() {
-  const [rows, setRows] = useState<{ id: string; kind: string; path: string }[]>([])
-  useEffect(() => {
-    void api.get<{ assets: typeof rows }>('/assets').then(r => setRows(r.assets)).catch(() => setRows([]))
+  const [rows, setRows] = useState<AssetRow[]>([])
+  const [msg, setMsg] = useState('')
+  const [imgs, setImgs] = useState<Record<string, string>>({})
+  const reload = useCallback(async () => {
+    const r = await api.get<{ assets: AssetRow[] }>('/assets').catch(() => ({ assets: [] as AssetRow[] }))
+    setRows(r.assets)
+    const map: Record<string, string> = {}
+    await Promise.all(r.assets.map(async a => {
+      try {
+        const d = await api.get<{ mime: string; base64: string }>(`/assets/${a.id}/data`)
+        map[a.id] = `data:${d.mime};base64,${d.base64}`
+      } catch { /* 文件缺失跳过 */ }
+    }))
+    setImgs(map)
   }, [])
+  useEffect(() => { void reload() }, [reload])
+
+  const name = (a: AssetRow) => { try { return (JSON.parse(a.meta) as { name?: string }).name || a.id } catch { return a.id } }
+
+  const onPick = async (f: File) => {
+    setMsg('')
+    const buf = new Uint8Array(await f.arrayBuffer())
+    let bin = ''
+    const CHUNK = 0x8000
+    for (let i = 0; i < buf.length; i += CHUNK) bin += String.fromCharCode(...buf.subarray(i, i + CHUNK))
+    try {
+      await api.post('/assets', { name: f.name, data_base64: btoa(bin), mime: f.type || 'image/png' })
+      setMsg('已上传'); reload()
+    } catch (e) { setMsg(String((e as Error).message || e)) }
+  }
+
+  const del = async (id: string) => {
+    try { await api.post(`/assets/${id}`, {}); reload() } catch (e) { setMsg(String((e as Error).message || e)) }
+  }
+
   return (
     <>
-      <section className="card hero"><h2>我的资产库</h2><p>生成结果落地本机，路径登记在本地数据库。</p></section>
+      <section className="card hero">
+        <h2>我的资产库</h2>
+        <p>上传的图片落地本机，路径登记在本地数据库；删除会同时移除文件。</p>
+      </section>
       <section className="card">
-        <h2>最近（{rows.length}）</h2>
+        <div className="row tight">
+          <label className="btn btn-primary">
+            上传素材
+            <input type="file" accept="image/*" style={{ display: 'none' }}
+              onChange={e => { const f = e.target.files?.[0]; if (f) void onPick(f); e.target.value = '' }} />
+          </label>
+          <span className="muted small">{rows.length} 项 · {msg}</span>
+        </div>
+        <div className="divider" />
         <div className="tiles">
           {rows.map(a => (
             <div className="tile" key={a.id}>
-              <span className="badge">{a.kind}</span>
-              <div className="mono small" style={{ marginTop: 8, wordBreak: 'break-all' }}>{a.path}</div>
+              {imgs[a.id]
+                ? <img src={imgs[a.id]} alt="" style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 6, border: '1px solid var(--line)' }} />
+                : <div style={{ width: '100%', aspectRatio: '1', borderRadius: 6, background: 'var(--panel-2)', display: 'grid', placeItems: 'center', color: 'var(--muted)' }}>…</div>}
+              <div className="small" style={{ marginTop: 6, wordBreak: 'break-all' }}>{name(a)}</div>
+              <div className="row tight" style={{ marginTop: 6 }}>
+                <span className="muted small mono">{a.created_at?.slice(0, 10)}</span>
+                <button className="btn" style={{ marginLeft: 'auto', padding: '3px 8px' }} onClick={() => void del(a.id)}>删除</button>
+              </div>
             </div>
           ))}
         </div>
-        {!rows.length && <p className="muted small">暂无素材，去批量任务台跑一批。</p>}
+        {!rows.length && <p className="muted small">暂无素材，上传一张试试。</p>}
       </section>
+    </>
+  )
+}
+
+function AssetsOnline() {
+  const [info, setInfo] = useState<{ name: string; repo: string; demo: string; license_note: string; categories: { name: string; count: number; url: string }[] } | null>(null)
+  useEffect(() => { void api.get<typeof info>('/online-assets').then(setInfo).catch(() => setInfo(null)) }, [])
+  return (
+    <>
+      <section className="card hero">
+        <h2>在线资产库</h2>
+        <p>接入开源图库 {info?.name || 'anhao/ai-pose-gallery-zh'}（仅元数据与来源，图片不批量下载）。</p>
+      </section>
+      {info && (
+        <>
+          <section className="card">
+            <div className="row tight">
+              <button className="btn" onClick={() => window.open(info.demo, '_blank')}>打开在线演示</button>
+              <button className="btn" onClick={() => window.open(info.repo, '_blank')}>GitHub 仓库</button>
+            </div>
+            <p className="note" style={{ marginTop: 12 }}>{info.license_note}</p>
+          </section>
+          <div className="grid three">
+            {info.categories.map(c => (
+              <section className="card" key={c.name}>
+                <h2>{c.name} <span className="tag">{c.count} 组</span></h2>
+                <button className="btn" onClick={() => window.open(c.url, '_blank')}>打开原站</button>
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+      {!info && <section className="card"><p className="muted small">在线资产库加载失败，请稍后重试。</p></section>}
     </>
   )
 }

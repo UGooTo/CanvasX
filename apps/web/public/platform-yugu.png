@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" href="/logo.png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffffff" />
+  <!--
+    首屏守卫，必须在应用脚本之前执行（与 new-yunwu-web lib/browser-guard-script.ts 同一份）：
+    1) 浏览器禁用站点数据时读 localStorage/sessionStorage 会抛 SecurityError，换成内存版；
+    2) 浏览器翻译插件改写文本节点后，React 的 removeChild/insertBefore 不再抛 NotFoundError 让整页崩。
+  -->
+  <script>(function(){
+try{
+function mem(){var d={};return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[String(k)]=String(v)},removeItem:function(k){delete d[String(k)]},clear:function(){d={}},key:function(i){var ks=Object.keys(d);return i<ks.length?ks[i]:null},get length(){return Object.keys(d).length}}}
+['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('__probe__');return}catch(e){}
+try{var m=mem();Object.defineProperty(window,n,{configurable:true,enumerable:true,get:function(){return m}})}catch(e){}});
+}catch(e){}
+try{
+var P=window.Node&&Node.prototype;
+if(P&&!P.__guarded){P.__guarded=1;var rc=P.removeChild,ib=P.insertBefore;
+P.removeChild=function(c){if(c&&c.parentNode!==this){if(c.parentNode){try{return rc.call(c.parentNode,c)}catch(e){}}return c}return rc.apply(this,arguments)};
+P.insertBefore=function(n,r){if(r&&r.parentNode!==this){return ib.call(this,n,null)}return ib.apply(this,arguments)}}
+}catch(e){}
+})();</script>
+  <!--
+    站点提示占位：Go（middleware/seo.go）按访问域名换成设置 window.__SITE_HINT__ = {home: 首页是否开放, lang: 站点默认语言} 的内联脚本，
+    首访（还没有缓存的 /api/status）也能直接按站点配置定首屏语言、首页关闭时直接跳走。本地 dev / 静态托管时保持原样，走缓存。
+  -->
+  <script>window.__SITE_HINT__={"home":true,"lang":"zh"}</script>
+  <!--
+    首屏启动脚本（只读 localStorage）：
+    1) 语言：口径同 src/i18n/language.js resolveInitialLanguage —— 已存语言 > 站点提示的默认语言（有提示时以它为准）
+       > 缓存的站点默认语言（代理站 default_language）> en；设置 <html lang>；
+    2) 首页关闭（站点提示 home:false；没有提示时看缓存 status 的 enabled_menus，口径同 helpers/homePageKind.js isHomeMenuDisabled）：
+       在 React 路由创建前就把 / 换成 /console（已登录）或 /login（保留查询串与 hash），骨架屏与首屏预热（helpers/routePreload.js）直接按目标页走；
+    3) 语言包 modulepreload，与入口 JS 并行下载：已登录且地址是控制台等全量档页面、或会被送进控制台的登录 / 注册页
+       （src/i18n/routeTiers.js LOGGED_IN_FULL_LOCALE_PATHS）预加载全量包，
+       其余预加载公开档（映射与地址表由 vite.config.js localePreloadMap 构建时注入），与 src/i18n/i18n.js 首屏加载的档一致；
+    4) 主题：读 theme-mode，暗色用户先给 html 加 .dark，骨架屏不闪白。
+  -->
+  <script>(function(){
+var d=document.documentElement;
+function get(k){try{return window.localStorage.getItem(k)}catch(e){return null}}
+try{
+var S=['zh','en','ru','ko','ja','es','de'],H=window.__SITE_HINT__,st;
+if(!H||typeof H!=='object')H=null;
+function trim(v){return String(v).replace(/^\s+|\s+$/g,'')}
+function norm(v){if(v==null)return'';v=trim(v).toLowerCase().split('-')[0];return S.indexOf(v)>=0?v:''}
+function status(){if(st===undefined){try{st=JSON.parse(get('status')||'null')||{}}catch(e){st={}}}return st}
+var saved=get('language'),lng=norm(saved);
+if(!lng&&(saved==null||trim(saved)===''))lng=H?norm(H.lang):norm(status().default_language);
+lng=lng||'en';
+d.lang=lng==='zh'?'zh-CN':lng;
+var user=get('user'),p=location.pathname;
+if(p==='/'){var off=false;
+if(H){off=H.home===false}else{var m=status().enabled_menus,a=[];m=typeof m==='string'?m.split(','):[];for(var j=0;j<m.length;j++){if(trim(m[j]))a.push(trim(m[j]))}off=a.length>0&&a.indexOf('home')<0}
+if(off){var uid=null;try{uid=(JSON.parse(user||'null')||{}).id}catch(e){}history.replaceState(history.state,'',(uid?'/console':'/login')+location.search+location.hash);p=location.pathname}}
+var M={"public":{"en":["/assets/js/en-public-DBuIXsJm.js"],"zh":["/assets/js/zh-public-BR-FyCcS.js"],"ru":["/assets/js/ru-public-DdLBdfAp.js","/assets/js/ru_RU-DbJVNWW7.js"],"ko":["/assets/js/ko-public-DhK56Nvy.js","/assets/js/ko_KR-CsCuwuVc.js"],"ja":["/assets/js/ja-public-CRa87uuh.js","/assets/js/ja_JP-CCkjlv6F.js"],"es":["/assets/js/es-public-D0cdHlRe.js","/assets/js/es-Cwn-t9wg.js"],"de":["/assets/js/de-public-BY-_hbQZ.js","/assets/js/de-qRQDdgUe.js"]},"full":{"en":["/assets/js/en-F4GUnLXJ.js"],"zh":["/assets/js/zh-CgOr7nh7.js"],"ru":["/assets/js/ru-Cf0rkpNk.js","/assets/js/ru_RU-DbJVNWW7.js"],"ko":["/assets/js/ko-D-ZCr5AO.js","/assets/js/ko_KR-CsCuwuVc.js"],"ja":["/assets/js/ja-CxLDWp_Q.js","/assets/js/ja_JP-CCkjlv6F.js"],"es":["/assets/js/es-C9yX3kF_.js","/assets/js/es-Cwn-t9wg.js"],"de":["/assets/js/de-Bk343odm.js","/assets/js/de-qRQDdgUe.js"]}},T=user&&["/console","/console/app-codes","/lab","/console/token","/console/docs-mcp","/console/playground","/console/log","/console/balance_log","/console/midjourney","/console/task","/console/personal","/console/topup","/console/organization","/console/promotion","/console/consumption-export","/console/openclaw","/setup","/login","/register"].indexOf(p)>=0?M.full:M.public,u=T&&T[lng]||[];
+for(var i=0;i<u.length;i++){var l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=u[i];document.head.appendChild(l)}
+}catch(e){}
+try{
+var th=String(get('theme-mode')||'').toLowerCase();
+if(th==='dark'||(th==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches))d.className+=(d.className?' ':'')+'dark';
+}catch(e){}
+})();</script>
+  <!-- 首屏骨架（#root 内静态占位，React 首次渲染时整体替换）：浮动顶栏占位 + 品牌色加载点，弱网下不再长时间白屏 -->
+  <style>
+#boot-shell{position:fixed;top:0;right:0;bottom:0;left:0;background:#f5f7fb;display:flex;align-items:flex-start;justify-content:center}
+#boot-shell .boot-bar{position:absolute;top:8px;left:8px;right:8px;height:64px;border-radius:16px;background:rgba(255,255,255,.7);box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.05)}
+#boot-shell.boot-auth .boot-bar{display:none}
+#boot-shell svg{display:block;margin-top:calc(30vh - 6px)}
+#boot-shell circle{transform-box:fill-box;transform-origin:center;animation:boot-pulse .9s ease-in-out infinite;opacity:.4}
+#boot-shell circle:nth-child(3){animation-delay:.15s}
+#boot-shell circle:nth-child(4){animation-delay:.3s}
+@keyframes boot-pulse{0%,100%{transform:scale(1);opacity:.4}50%{transform:scale(1.4);opacity:1}}
+html.dark #boot-shell{background:hsl(222 18% 7%)}
+html.dark #boot-shell .boot-bar{background:rgba(255,255,255,.04);box-shadow:none}
+@media (prefers-reduced-motion:reduce){#boot-shell circle{animation:none;opacity:.8}}
+  </style>
+
+  <!-- 基础 SEO 标签 -->
+  <meta name="description" content="favicon.png - favicon.png页面提供专业的AI服务和解决方案。通过我们的专业接口获取最新AI能力，提升您的应用和服务。" />
+  <meta name="keywords" content="鱼骨算力中转站，鱼骨API中转站，UGooTo算力，UGooToAPI，鱼骨智能，tokenone，token王，词元王，词元,算力池,UGooTo,API中转,大模型,GPT,Claude,Gemini,OpenAI兼容,按量计费,文档,价格" />
+ 
+
+
+  <title>鱼骨头·ToKen API 中转服务</title>
+  <script type="module" crossorigin src="/assets/js/main-C4LYjWxB.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/js/vendor-react-DJJK7mE_.js">
+  <link rel="modulepreload" crossorigin href="/assets/js/language-DB6fd_oi.js">
+  <link rel="modulepreload" crossorigin href="/assets/js/vendor-icons-DIohho1H.js">
+  <link rel="preload" as="style" crossorigin href="/assets/css/vendor-semi-XOPMUfKA.css" data-boot-css onload="this.onload=this.onerror=null;this.rel='stylesheet'" onerror="this.onload=this.onerror=null;this.rel='stylesheet'">
+  <link rel="preload" as="style" crossorigin href="/assets/css/main-KmxPKkqu.css" data-boot-css onload="this.onload=this.onerror=null;this.rel='stylesheet'" onerror="this.onload=this.onerror=null;this.rel='stylesheet'">
+  <script>(function(){var l=document.createElement('link');if(l.relList&&l.relList.supports&&l.relList.supports('preload'))return;var a=document.querySelectorAll('link[data-boot-css]');for(var i=0;i<a.length;i++)a[i].rel='stylesheet'})()</script>
+  <link rel="canonical" href="https://api.ugooto-ai.com/favicon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="鱼骨头·ToKen API 中转服务" />
+  <meta property="og:description" content="favicon.png - favicon.png页面提供专业的AI服务和解决方案。通过我们的专业接口获取最新AI能力，提升您的应用和服务。" />
+  <meta property="og:url" content="https://api.ugooto-ai.com/favicon.png" />
+  <meta property="og:image" content="https://s3.bmp.ovh/2026/07/24/keqVWqwi.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="鱼骨头·ToKen API 中转服务" />
+  <meta name="twitter:description" content="favicon.png - favicon.png页面提供专业的AI服务和解决方案。通过我们的专业接口获取最新AI能力，提升您的应用和服务。" />
+  <meta name="twitter:image" content="https://s3.bmp.ovh/2026/07/24/keqVWqwi.png" />
+</head>
+
+<body>
+  <noscript>您需要启用 JavaScript 来运行此应用。</noscript>
+  <div id="root"><div id="boot-shell" aria-busy="true"><div class="boot-bar"></div><svg width="34" height="12" viewBox="0 0 34 12" aria-hidden="true"><defs><linearGradient id="boot-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#667eea"/><stop offset="1" stop-color="#764ba2"/></linearGradient></defs><circle cx="5" cy="6" r="3" fill="url(#boot-g)"/><circle cx="17" cy="6" r="3" fill="url(#boot-g)"/><circle cx="29" cy="6" r="3" fill="url(#boot-g)"/></svg></div></div>
+  <!-- 暗色用户提前给 body 打 Semi 的 theme-mode（与 ThemeProvider 写的一致），首帧就是暗色；认证页没有顶栏，骨架屏不画顶栏占位 -->
+  <script>try{if(/(^| )dark( |$)/.test(document.documentElement.className))document.body.setAttribute('theme-mode','dark');if(/^\/(login|register|reset|user\/reset)\/?$/.test(location.pathname))document.getElementById('boot-shell').className='boot-auth'}catch(e){}</script>
+</body>
+
+</html>

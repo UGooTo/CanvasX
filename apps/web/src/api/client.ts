@@ -21,7 +21,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   try {
     const raw = await invoke<string>('cx_call', {
       method,
-      path,
+      path: '/api' + path,
       body: body === undefined ? null : JSON.stringify(body),
     })
     return (raw ? JSON.parse(raw) : {}) as T

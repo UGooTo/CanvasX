@@ -42,7 +42,9 @@ def generate_pkce() -> PKCEPair:
     return PKCEPair(verifier, challenge, secrets.token_urlsafe(24))
 
 
-def build_authorize_url(s: Settings, pkce: PKCEPair, scope: str = "openid profile email offline_access") -> str:
+def build_authorize_url(s: Settings, pkce: PKCEPair, scope: str = "openid profile email") -> str:
+    """Casdoor 对 scope 校验很严：只列 OIDC 标准项，多写一个（如 offline_access）就会报「无效的 scope」。
+    refresh_token 由 Casdoor 应用配置决定，不靠 scope 里的 offline_access 强求。"""
     params = {
         "client_id": s.casdoor_client_id,
         "response_type": "code",

@@ -1,5 +1,5 @@
 /* 节点画布 —— 复用全局 CSS 变量，独立布局 */
-.cx-wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.cx-wrap { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .content.content-flush { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 
 .cx-toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); flex: 0 0 auto; overflow-x: auto; }
@@ -54,3 +54,10 @@
 .react-flow__minimap { background: var(--panel) !important; border: 1px solid var(--line); border-radius: 8px; }
 .react-flow__edge-path { stroke: #3a465c; stroke-width: 1.6; }
 .react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent); }
+
+/* 资产库抽屉 */
+.cx-drawer { position: absolute; left: 12px; top: 92px; width: 260px; max-height: 60%; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.cx-drawer-head { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.cx-lib-item { display: block; width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; color: var(--text); }
+.cx-lib-item:hover { border-color: var(--accent); }
+.cx-lib-item small { display: block; color: var(--muted); font-size: 10px; }

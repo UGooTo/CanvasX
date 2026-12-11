@@ -1,30 +1,41 @@
-const BASE = import.meta.env.VITE_SIDECAR_URL || 'http://127.0.0.1:8787/api'
+/**
+ * 统一后端调用层。
+ * 桌面端走 Tauri IPC（cx_call），渲染层 **不出现任何 URL / 端口**。
+ * 浏览器直开（仅开发调试）时给出明确提示，不再回退到写死的本地地址。
+ */
+import { invoke } from '@tauri-apps/api/core'
 
-let token = sessionStorage.getItem('canvasx.token') || ''
+const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
-export function setToken(t: string) {
-  token = t
-  if (t) sessionStorage.setItem('canvasx.token', t)
-  else sessionStorage.removeItem('canvasx.token')
+function friendly(raw: string): string {
+  // Rust 侧把 HTTP 错误编码成 "状态码|后端 detail"
+  const bar = raw.indexOf('|')
+  if (bar > 0 && /^\d{3}$/.test(raw.slice(0, bar))) return raw.slice(bar + 1)
+  return raw
 }
 
-export function getToken() { return token }
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(init?.headers as Record<string, string> || {}) }
-  if (token) headers.Authorization = `Bearer ${token}`
-  let res: Response
-  try {
-    res = await fetch(`${BASE}${path}`, { ...init, headers })
-  } catch (e) {
-    throw new Error(`无法连接本地服务 (${BASE})，请确认 CanvasX 已启动`)
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (!isTauri) {
+    throw new Error('请用 CanvasX 桌面应用打开（浏览器模式不支持本地执行）')
   }
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error((data as { detail?: string }).detail || `HTTP ${res.status}`)
-  return data as T
+  try {
+    const raw = await invoke<string>('cx_call', {
+      method,
+      path,
+      body: body === undefined ? null : JSON.stringify(body),
+    })
+    return (raw ? JSON.parse(raw) : {}) as T
+  } catch (e) {
+    throw new Error(friendly(String(e)))
+  }
 }
 
 export const api = {
-  get: <T>(p: string) => request<T>(p),
-  post: <T>(p: string, body: unknown) => request<T>(p, { method: 'POST', body: JSON.stringify(body) }),
+  get: <T>(p: string) => call<T>('GET', p),
+  post: <T>(p: string, body: unknown) => call<T>('POST', p, body),
+}
+
+export const shell = {
+  open: (url: string) => (isTauri ? invoke('open_external', { url }) : Promise.resolve()),
+  isTauri,
 }

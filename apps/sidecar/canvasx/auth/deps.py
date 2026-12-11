@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request, status
 
 from ..config import get_settings
 from ..db import db, now
+from . import session
 from .casdoor import is_dev, verify_token
 
 
@@ -40,11 +41,12 @@ def _upsert(u: UserCtx) -> None:
 
 async def current_user(request: Request) -> UserCtx:
     auth = request.headers.get("authorization", "")
-    if not auth.startswith("Bearer "):
+    # 优先显式 Bearer；其次用 sidecar 内存里的登录会话（桌面端不再自己拼头、也不暴露端口）
+    token = auth[7:].strip() if auth.startswith("Bearer ") else session.get_token()
+    if not token:
         if is_dev():
             return DEV_USER
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="未登录")
-    token = auth[7:].strip()
     try:
         claims = verify_token(get_settings(), token)
     except Exception as exc:

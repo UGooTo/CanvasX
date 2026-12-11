@@ -1,10 +1,13 @@
 import type { Edge, Node } from '@xyflow/react'
 
-export type NodeKind = 'prompt' | 'sku' | 'image' | 'output'
+export type NodeKind = 'prompt' | 'text' | 'sku' | 'image' | 'output'
 
 export type RunState = 'idle' | 'queued' | 'running' | 'ok' | 'error'
 
 export type PromptData = { kind: 'prompt'; text: string }
+
+/** 便签式纯文本节点（spec 的 text 类型） */
+export type TextData = { kind: 'text'; text: string; title: string }
 
 export type SkuData = {
   kind: 'sku'
@@ -28,7 +31,7 @@ export type ImageData = {
 
 export type OutputData = { kind: 'output'; images: string[]; title: string }
 
-export type AnyData = PromptData | SkuData | ImageData | OutputData
+export type AnyData = PromptData | TextData | SkuData | ImageData | OutputData
 
 export type FlowNode = Node<AnyData>
 export type FlowEdge = Edge
@@ -50,8 +53,9 @@ export function upstream(nodes: FlowNode[], edges: FlowEdge[], nodeId: string) {
   for (const e of inEdges) {
     const src = byId.get(e.source)
     if (!src) continue
-    if (src.data.kind === 'prompt' && e.targetHandle === HANDLE.text) {
-      promptText += (promptText ? '\n' : '') + (src.data as PromptData).text
+    if ((src.data.kind === 'prompt' || src.data.kind === 'text') && e.targetHandle === HANDLE.text) {
+      const t = src.data.kind === 'prompt' ? (src.data as PromptData).text : (src.data as TextData).text
+      promptText += (promptText ? '\n' : '') + t
     }
     if (src.data.kind === 'sku' && e.targetHandle === HANDLE.items) {
       rows = (src.data as SkuData).rows.split('\n').map(s => s.trim()).filter(Boolean)

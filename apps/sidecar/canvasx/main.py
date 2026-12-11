@@ -37,12 +37,17 @@ def create_app() -> FastAPI:
         description="本地重计算服务 · 统一模型网关 · 持久化任务引擎",
         lifespan=lifespan,
     )
+    # Windows 的 Tauri webview origin 是 http://tauri.localhost（macOS 是 tauri://localhost）。
+    # 这两个都必须放行，否则浏览器层会拦掉所有响应 —— 表现就是「无法连接本地服务」，
+    # 但服务其实一直在跑（实测：curl 通、webview 不通，就是这里少了一个 origin）。
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
             "http://127.0.0.1:1420", "http://localhost:1420",
             "tauri://localhost", "https://tauri.localhost",
+            "http://tauri.localhost", "https://localhost", "http://localhost",
         ],
+        allow_origin_regex=r"^(tauri://localhost|https?://(localhost|127\.0\.0\.1|tauri\.localhost)(:\d+)?)$",
         allow_credentials=True, allow_methods=["*"], allow_headers=["*"],
     )
     app.include_router(router)

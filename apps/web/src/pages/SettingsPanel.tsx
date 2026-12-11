@@ -1,0 +1,329 @@
+import { useCallback, useEffect, useState } from 'react'
+import { api, shell } from '../api/client'
+import type { Lang, Theme } from '../ui/prefs'
+import type { ApiSetting, AppConfig, Me } from '../types'
+
+type Tab = 'api' | 'more' | 'account'
+
+export default function SettingsPanel({ me, config, lang, theme, onLang, onTheme, onChanged }: {
+  me: Me | null
+  config: AppConfig | null
+  lang: Lang
+  theme: Theme
+  onLang: (l: Lang) => void
+  onTheme: (t: Theme) => void
+  onChanged: () => void
+}) {
+  const [tab, setTab] = useState<Tab>('api')
+  return (
+    <div className="settings">
+      <div className="settings-tabs">
+        <button className={`stab ${tab === 'api' ? 'on' : ''}`} onClick={() => setTab('api')}>API 设置</button>
+        <button className={`stab ${tab === 'more' ? 'on' : ''}`} onClick={() => setTab('more')}>更多设置</button>
+        <button className={`stab ${tab === 'account' ? 'on' : ''}`} onClick={() => setTab('account')}>账号</button>
+      </div>
+      <div className="settings-body">
+        {tab === 'api' && <ApiTab config={config} onChanged={onChanged} />}
+        {tab === 'more' && <MoreTab lang={lang} theme={theme} onLang={onLang} onTheme={onTheme} />}
+        {tab === 'account' && <AccountTab me={me} config={config} onChanged={onChanged} />}
+      </div>
+    </div>
+  )
+}
+
+/* ── API 设置 ───────────────────────────────────────────── */
+function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: () => void }) {
+  const [st, setSt] = useState<ApiSetting | null>(null)
+  const [base, setBase] = useState('')
+  const [key, setKey] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [models, setModels] = useState<string[]>([])
+  const [askCode, setAskCode] = useState(false)
+  const [code, setCode] = useState('')
+  const [pendingBase, setPendingBase] = useState('')
+  const [bind, setBind] = useState({ image: '', chat: '', video: '' })
+
+  const load = useCallback(async () => {
+    try {
+      const s = await api.get<ApiSetting>('/settings/api')
+      setSt(s); setBase(s.base_url); setBind(s.bindings)
+      if (s.has_key) setModels(m => m.length ? m : [])
+    } catch (e) { setMsg(String((e as Error).message || e)) }
+  }, [])
+  useEffect(() => { void load() }, [load])
+
+  const saveKey = async (targetBase?: string) => {
+    setBusy(true); setMsg('')
+    try {
+      const body: Record<string, string> = {}
+      if (key.trim()) body.api_key = key.trim()
+      if (targetBase) body.base_url = targetBase
+      const r = await api.post<{ ok: boolean; detail: string; model_count: number; base_url: string }>('/settings/api', body)
+      setMsg(r.ok ? `连接正常，可用模型 ${r.model_count} 个` : `连接失败：${r.detail}`)
+      if (r.ok) {
+        setKey('')           // Key 只留在后端内存，前端立刻丢弃
+        await load(); onChanged()
+        if (r.model_count) await pullModels()
+      }
+    } catch (e) {
+      const m = String((e as Error).message || e)
+      if (m.includes('验证码')) { setPendingBase(targetBase || ''); setAskCode(true) }
+      else setMsg(m)
+    } finally { setBusy(false) }
+  }
+
+  const pullModels = async () => {
+    try {
+      const r = await api.get<{ models: { model_id: string }[] }>('/models?capability=image_sync')
+      setModels(Array.from(new Set(r.models.map(m => m.model_id))).slice(0, 200))
+    } catch (e) { setMsg(String((e as Error).message || e)) }
+  }
+
+  const unlock = async () => {
+    try {
+      await api.post('/settings/unlock', { code })
+      setAskCode(false); setCode('')
+      await saveKey(pendingBase || base)
+    } catch (e) { setMsg(`验证码不正确：${(e as Error).message}`) }
+  }
+
+  const saveBindings = async () => {
+    try {
+      await api.post('/settings/models', bind)
+      setMsg('模型绑定已保存')
+    } catch (e) { setMsg(String((e as Error).message || e)) }
+  }
+
+  return (
+    <div className="settings-grid">
+      <aside className="settings-side">
+        <div className="sx">平台列表</div>
+        <button className="platform-item on">
+          <span className="platform-logo">C</span>
+          <div><b>CanvasX API</b><small>{st?.base_url || '—'}</small></div>
+        </button>
+        <div className="sx">CLI 设置</div>
+        <div className="cli-flag">未启用 · 桌面版不依赖本地 CLI</div>
+      </aside>
+
+      <div className="settings-main">
+        <section className="card">
+          <h2>平台信息 <span className="tag">Key 只存内存，不落盘、不记录</span></h2>
+          <div className="row">
+            <div className="field"><label className="label">平台名称</label><input className="input" value="CanvasX API" readOnly /></div>
+            <div className="field"><label className="label">平台 ID</label><input className="input mono" value="canvasx-api" readOnly /></div>
+          </div>
+          <div className="field">
+            <label className="label">请求地址（默认固定，改动需验证码）</label>
+            <div className="row tight">
+              <input className="input" value={base} onChange={e => setBase(e.target.value)}
+                disabled={!!st?.locked} style={{ flex: 1 }} />
+              <button className="btn" onClick={() => { setPendingBase(base); setAskCode(true) }}>解锁</button>
+            </div>
+            <div className="muted small" style={{ marginTop: 6 }}>
+              默认：{st?.default_base_url || 'https://api.ugooto-ai.com/v1'} · {st?.locked ? '已锁定' : '未锁定'}
+            </div>
+          </div>
+          <div className="field">
+            <label className="label">API Key（必填，否则无法拉取模型与生图）</label>
+            <div className="row tight">
+              <input className="input" type="password" value={key} onChange={e => setKey(e.target.value)}
+                placeholder={st?.has_key ? `已配置 ${st.key_hint}（重启后需重新填写）` : '粘贴你的中转站 Key'} style={{ flex: 1 }} />
+              <button className="btn btn-primary" disabled={busy} onClick={() => void saveKey()}>验证并保存</button>
+            </div>
+          </div>
+          {msg && <div className="note">{msg}</div>}
+        </section>
+
+        <section className="card">
+          <h2>模型列表
+            <span className="tag">{models.length ? `${models.length} 个可用` : '拉取后按类别绑定'}</span>
+            <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => void pullModels()} disabled={!st?.has_key}>拉取模型</button>
+          </h2>
+          {(['image', 'chat', 'video'] as const).map(k => (
+            <div className="field" key={k}>
+              <label className="label">{k === 'image' ? '生图模型' : k === 'chat' ? '聊天模型' : '视频模型'}</label>
+              <select className="select" value={bind[k]} onChange={e => setBind(b => ({ ...b, [k]: e.target.value }))}>
+                <option value="">{models.length ? '未选择' : '暂无模型，先拉取'}</option>
+                {models.map(m => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </div>
+          ))}
+          <button className="btn btn-primary" onClick={() => void saveBindings()}>保存模型绑定</button>
+        </section>
+
+        {config && (
+          <section className="card">
+            <h2>说明</h2>
+            <p className="muted small">
+              平台母密钥不下发客户端；你填的是自己的中转站 Key，仅保存在本进程内存。
+              画布与批量任务共用这里的模型绑定。{config.billing.endpoint_configured ? '已接入云端账本。' : '未接入云端账本时走本机模式。'}
+            </p>
+          </section>
+        )}
+      </div>
+
+      {askCode && (
+        <div className="modal-mask" onClick={() => setAskCode(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <h3>修改 API 地址</h3>
+            <p className="muted small">需要验证 API 的合规性，请输入验证码</p>
+            <input className="input" value={code} onChange={e => setCode(e.target.value)} placeholder="请输入验证码" autoFocus />
+            <div className="row tight" style={{ marginTop: 14, justifyContent: 'flex-end' }}>
+              <button className="btn" onClick={() => setAskCode(false)}>取消</button>
+              <button className="btn btn-primary" onClick={() => void unlock()} disabled={!code}>确定</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ── 更多设置 ───────────────────────────────────────────── */
+function MoreTab({ lang, theme, onLang, onTheme }: {
+  lang: Lang; theme: Theme; onLang: (l: Lang) => void; onTheme: (t: Theme) => void
+}) {
+  const [snap, setSnap] = useState(() => localStorage.getItem('canvasx.snap') !== '0')
+  const [autosave, setAutosave] = useState(() => localStorage.getItem('canvasx.autosave') !== '0')
+  return (
+    <div className="settings-grid">
+      <aside className="settings-side">
+        <div className="sx">更多设置</div>
+        <div className="cli-flag">外观 / 语言 / 工作流</div>
+      </aside>
+      <div className="settings-main">
+        <section className="card">
+          <h2>外观</h2>
+          <div className="row tight">
+            <button className={`btn ${theme === 'dark' ? 'btn-primary' : ''}`} onClick={() => onTheme('dark')}>🌙 暗黑</button>
+            <button className={`btn ${theme === 'light' ? 'btn-primary' : ''}`} onClick={() => onTheme('light')}>☀ 明亮</button>
+          </div>
+        </section>
+        <section className="card">
+          <h2>语言</h2>
+          <div className="row tight">
+            <button className={`btn ${lang === 'zh' ? 'btn-primary' : ''}`} onClick={() => onLang('zh')}>🌐 中文</button>
+            <button className={`btn ${lang === 'en' ? 'btn-primary' : ''}`} onClick={() => onLang('en')}>🌐 English</button>
+          </div>
+        </section>
+        <section className="card">
+          <h2>工作流设置</h2>
+          <label className="checkline">
+            <input type="checkbox" checked={snap} onChange={e => { setSnap(e.target.checked); localStorage.setItem('canvasx.snap', e.target.checked ? '1' : '0') }} />
+            画布网格吸附（16px）
+          </label>
+          <label className="checkline">
+            <input type="checkbox" checked={autosave} onChange={e => { setAutosave(e.target.checked); localStorage.setItem('canvasx.autosave', e.target.checked ? '1' : '0') }} />
+            自动保存画布到本机
+          </label>
+          <p className="muted small" style={{ marginTop: 8 }}>节点默认参数（模型 / 尺寸）在画布右侧检查器里改，改动随画布一起保存。</p>
+        </section>
+        <section className="card">
+          <h2>项目主页 / 教程</h2>
+          <div className="row tight">
+            <button className="btn" onClick={() => void shell.open('https://github.com/UGooTo/CanvasX')}>打开 GitHub</button>
+            <button className="btn" onClick={() => void shell.open('https://github.com/UGooTo/CanvasX/tree/main/docs')}>阅读文档</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+/* ── 账号 ───────────────────────────────────────────────── */
+function AccountTab({ me, config, onChanged }: { me: Me | null; config: AppConfig | null; onChanged: () => void }) {
+  const [status, setStatus] = useState('idle')
+  const [msg, setMsg] = useState('')
+  const [name, setName] = useState(me?.name || '')
+  const [avatar, setAvatar] = useState(me?.avatar || '')
+
+  useEffect(() => { setName(me?.name || ''); setAvatar(me?.avatar || '') }, [me])
+
+  const login = async () => {
+    setMsg(''); setStatus('pending')
+    try {
+      const r = await api.post<{ authorize_url: string }>('/auth/login/start', {})
+      await shell.open(r.authorize_url)
+      setMsg('已打开浏览器，完成授权后会自动回到这里…')
+      const started = Date.now()
+      const timer = window.setInterval(async () => {
+        try {
+          const s = await api.get<{ status: string; error: string; logged_in: boolean }>('/auth/login/status')
+          if (s.status === 'ok' || s.logged_in) {
+            window.clearInterval(timer); setStatus('ok'); setMsg('登录成功'); onChanged()
+          } else if (s.status === 'error') {
+            window.clearInterval(timer); setStatus('error'); setMsg(s.error || '登录失败')
+          } else if (Date.now() - started > 150000) {
+            window.clearInterval(timer); setStatus('idle'); setMsg('登录超时，请重试')
+          }
+        } catch { /* 忽略瞬时错误 */ }
+      }, 1200)
+    } catch (e) { setStatus('error'); setMsg(String((e as Error).message || e)) }
+  }
+
+  const logout = async () => {
+    try { await api.post('/auth/logout', {}); setMsg('已退出登录'); onChanged() }
+    catch (e) { setMsg(String((e as Error).message || e)) }
+  }
+
+  const saveProfile = async () => {
+    try { await api.post('/me/profile', { name, avatar }); setMsg('资料已更新'); onChanged() }
+    catch (e) { setMsg(String((e as Error).message || e)) }
+  }
+
+  return (
+    <div className="settings-grid">
+      <aside className="settings-side">
+        <div className="sx">账号</div>
+        <div className="cli-flag">{me?.logged_in ? '已登录' : '未登录'}</div>
+      </aside>
+      <div className="settings-main">
+        <section className="card">
+          <h2>在线账号 <span className="tag">Casdoor · 公开客户端（无 client_secret）</span></h2>
+          {!me?.logged_in ? (
+            <>
+              <p className="muted small">登录与注册都在浏览器完成，授权后会自动回到应用。</p>
+              <div className="row tight" style={{ marginTop: 12 }}>
+                <button className="btn btn-primary" onClick={() => void login()} disabled={status === 'pending'}>
+                  {status === 'pending' ? '等待浏览器授权…' : '登录'}
+                </button>
+                <button className="btn" onClick={() => void shell.open(config?.casdoor.signup_url || 'https://auth.ugooto.cn/signup/canvasx')}>
+                  注册新账号
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="row" style={{ alignItems: 'center' }}>
+                <div className="avatar">{avatar ? <img src={avatar} alt="" /> : (me.name || 'U').slice(0, 1)}</div>
+                <div>
+                  <b>{me.name || me.sub}</b>
+                  <div className="muted small">{me.email || '未绑定邮箱'} · {me.dev ? '本机模式' : '云端账号'}</div>
+                </div>
+                <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => void logout()}>退出登录</button>
+              </div>
+              <div className="divider" />
+              <div className="row">
+                <div className="field"><label className="label">昵称</label>
+                  <input className="input" value={name} onChange={e => setName(e.target.value)} /></div>
+                <div className="field"><label className="label">头像地址</label>
+                  <input className="input" value={avatar} onChange={e => setAvatar(e.target.value)} placeholder="https://…" /></div>
+              </div>
+              <button className="btn btn-primary" onClick={() => void saveProfile()}>保存资料</button>
+            </>
+          )}
+          {msg && <div className="note" style={{ marginTop: 12 }}>{msg}</div>}
+        </section>
+        <section className="card">
+          <h2>说明</h2>
+          <p className="muted small">
+            本版本只做账号的登录 / 注册 / 昵称头像管理，不做钱包、积分与扣费。
+            登录令牌保存在本进程内存，退出应用即失效。
+          </p>
+        </section>
+      </div>
+    </div>
+  )
+}

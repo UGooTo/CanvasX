@@ -1,14 +1,20 @@
 """HTTP 接口契约（本地 127.0.0.1）。对外仅此一层，前端不感知上游协议。"""
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from ..auth import UserCtx, build_authorize_url, current_user, exchange_code, generate_pkce, is_dev
+from ..auth import UserCtx, build_authorize_url, current_user, exchange_code, generate_pkce, is_dev, verify_token
+from ..auth import session as login_session
 from ..billing import gen_hash, get_wallet, grant_credits, ledger, usage, verify
 from ..config import Settings, get_settings
 from ..db import fetchall, fetchone, new_id, now
@@ -63,7 +69,9 @@ async def config(request: Request):
     return {
         "casdoor": {"issuer": s.casdoor_issuer, "client_id": s.casdoor_client_id,
                     "redirect_uri": s.casdoor_redirect_uri, "org": s.casdoor_org,
-                    "pkce": "S256", "token_endpoint_auth_method": "none"},
+                    "pkce": "S256", "token_endpoint_auth_method": "none",
+                    "signup_url": f"{s.casdoor_issuer}/signup/canvasx",
+                    "login_url": f"{s.casdoor_issuer}/login/canvasx"},
         "provider": {"base_url": state(request).base_url, "locked": s.provider_locked,
                      "unlock_configured": bool(s.unlock_hash), "mode": state(request).mode},
         "billing": {"endpoint_configured": bool(s.billing_endpoint), "audience": s.billing_audience},
@@ -94,8 +102,25 @@ async def auth_callback(body: dict = None):
 
 @router.get("/me")
 async def me(user: UserCtx = Depends(current_user)):
-    return {"sub": user.sub, "name": user.name, "email": user.email,
-            "vip_level": user.vip_level, "dev": user.dev}
+    row = fetchone("SELECT display_name,avatar,created_at FROM users WHERE sub=?", (user.sub,))
+    name = user.name or (row["display_name"] if row else "")
+    return {"sub": user.sub, "name": name, "email": user.email,
+            "avatar": (row["avatar"] if row else ""), "vip_level": user.vip_level,
+            "dev": user.dev, "logged_in": login_session.logged_in(),
+            "created_at": (row["created_at"] if row else "")}
+
+
+class ProfileIn(BaseModel):
+    name: str = ""
+    avatar: str = ""
+
+
+@router.post("/me/profile")
+async def update_profile(body: ProfileIn, user: UserCtx = Depends(current_user)):
+    with db() as c:
+        c.execute("UPDATE users SET display_name=?, avatar=? WHERE sub=?",
+                  (body.name.strip(), body.avatar.strip(), user.sub))
+    return {"ok": True, "name": body.name.strip(), "avatar": body.avatar.strip()}
 
 
 # ── 模型目录 / 领域资源 ─────────────────────────────────────
@@ -137,18 +162,40 @@ class UnlockIn(BaseModel):
 
 @router.post("/settings/unlock")
 async def unlock(body: UnlockIn, request: Request, user: UserCtx = Depends(current_user)):
+    """验证码解锁（10 分钟有效期）。
+
+    - 环境变量 CANVASX_UNLOCK_HASH 有值 → 用它校验（生产推荐）；
+    - 没有配置 → 首次输入即设为本机验证码（PBKDF2 哈希存 SQLite，明文不落盘）。
+    """
     st, s = state(request), get_settings()
-    if not s.unlock_hash:
-        raise HTTPException(503, "未配置解锁哈希（CANVASX_UNLOCK_HASH）")
-    if not verify(body.code, s.unlock_hash):
-        raise HTTPException(403, "解锁码错误")
+    code = (body.code or "").strip()
+    if not code:
+        raise HTTPException(400, "验证码不能为空")
+
+    if s.unlock_hash:
+        if not verify(code, s.unlock_hash):
+            raise HTTPException(403, "验证码错误")
+        first_time = False
+    else:
+        row = fetchone("SELECT value FROM settings WHERE key='unlock.hash'")
+        stored = row["value"] if row else ""
+        if not stored:
+            with db() as c:
+                c.execute("INSERT INTO settings(key,value,updated_at) VALUES('unlock.hash',?,?) "
+                          "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+                          (gen_hash(code), now()))
+            first_time = True
+        elif not verify(code, stored):
+            raise HTTPException(403, "验证码错误")
+        else:
+            first_time = False
     st.unlocked_until = time.time() + 600   # 10 分钟内可改，内存态
     with db() as c:
         c.execute(
             "INSERT INTO settings(key,value,updated_at) VALUES('provider.unlocked','true',?) "
             "ON CONFLICT(key) DO UPDATE SET value='true',updated_at=excluded.updated_at", (now(),),
         )
-    return {"unlocked": True, "expires_in": 600}
+    return {"unlocked": True, "expires_in": 600, "first_time": first_time}
 
 
 class ProviderIn(BaseModel):
@@ -321,3 +368,180 @@ async def invoke(body: InvokeIn, request: Request, user: UserCtx = Depends(curre
         record_usage(user_sub=user.sub, task_id=None, item_id=None, model=body.model,
                      cap=Capability(body.capability), u=res.usage, mode=st.mode)
     return {"ok": res.ok, "data": res.data, "error": res.error, "usage": res.usage.raw}
+
+
+# ── 桌面端登录（浏览器授权 + 本机回环回调，无需前端拼 URL）─────
+_login: dict[str, Any] = {"status": "idle", "error": "", "state": "", "verifier": ""}
+
+
+def _cb_port(uri: str) -> int:
+    try:
+        return urlparse(uri).port or 33333
+    except ValueError:
+        return 33333
+
+
+def _finish_login(code: str, verifier: str) -> None:
+    async def _run() -> None:
+        data = await exchange_code(get_settings(), code, verifier)
+        token = data.get("id_token") or data.get("access_token") or ""
+        if not token:
+            raise RuntimeError("Casdoor 未返回令牌")
+        claims = verify_token(get_settings(), token)
+        login_session.set_token(token, claims)
+        _login.update(status="ok", error="")
+
+    asyncio.run(_run())
+
+
+def _serve_callback(port: int, expect_state: str, verifier: str) -> None:
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_a):  # 静音访问日志，避免写盘
+            return
+
+        def do_GET(self):  # noqa: N802
+            q = parse_qs(urlparse(self.path).query)
+            code = (q.get("code") or [""])[0]
+            got_state = (q.get("state") or [""])[0]
+            ok = bool(code) and got_state == expect_state
+            if ok:
+                try:
+                    _finish_login(code, verifier)
+                except Exception as exc:  # 令牌交换失败要能让用户看到
+                    _login.update(status="error", error=str(exc))
+                    ok = False
+            body = ("<meta charset='utf-8'><h3>CanvasX 登录成功，可以回到应用了。</h3>"
+                    if ok else
+                    "<meta charset='utf-8'><h3>登录失败，请回到应用重试。</h3>")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(body.encode())
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+
+    try:
+        srv = HTTPServer(("127.0.0.1", port), Handler)
+    except OSError as exc:
+        _login.update(status="error", error=f"回调端口 {port} 被占用：{exc}")
+        return
+    try:
+        srv.serve_forever(timeout=120)
+    finally:
+        srv.server_close()
+
+
+@router.post("/auth/login/start")
+async def login_start():
+    s = get_settings()
+    p = generate_pkce()
+    _login.update(status="pending", error="", state=p.state, verifier=p.verifier)
+    threading.Thread(target=_serve_callback, args=(_cb_port(s.casdoor_redirect_uri), p.state, p.verifier),
+                     daemon=True).start()
+    return {"authorize_url": build_authorize_url(s, p), "state": p.state,
+            "signup_url": f"{s.casdoor_issuer}/signup/canvasx"}
+
+
+@router.get("/auth/login/status")
+async def login_status():
+    st = dict(_login)
+    return {"status": st["status"], "error": st["error"], "logged_in": login_session.logged_in()}
+
+
+@router.post("/auth/logout")
+async def logout():
+    login_session.clear()
+    _login.update(status="idle", error="", state="", verifier="")
+    return {"ok": True}
+
+
+# ── API / 模型配置（Key 只在内存，绝不落盘）──────────────────
+def _hint(k: str) -> str:
+    return "" if not k else f"{k[:4]}····{k[-4:]}"
+
+
+def _bindings() -> dict[str, str]:
+    rows = fetchall("SELECT key,value FROM settings WHERE key LIKE 'model.%'")
+    got = {r["key"][6:]: r["value"] for r in rows}
+    return {"image": got.get("image", ""), "chat": got.get("chat", ""), "video": got.get("video", "")}
+
+
+async def _probe(st: AppState) -> tuple[bool, str, list[str]]:
+    key = st.ctx().api_key
+    if not key:
+        return False, "未填写 API Key", []
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.get(f"{st.base_url}/models", headers={"Authorization": f"Bearer {key}"})
+    except Exception as exc:
+        return False, f"连接失败：{exc}", []
+    if r.status_code != 200:
+        return False, f"HTTP {r.status_code}：{r.text[:160]}", []
+    try:
+        data = r.json().get("data", [])
+    except Exception:
+        return False, "返回不是合法 JSON", []
+    return True, "连接正常", [str(m.get("id", "")) for m in data if m.get("id")]
+
+
+@router.get("/settings/api")
+async def get_api(request: Request):
+    st, s = state(request), get_settings()
+    row = fetchone("SELECT value FROM settings WHERE key='unlock.hash'")
+    return {"base_url": st.base_url, "locked": s.provider_locked,
+            "unlock_configured": bool(s.unlock_hash or (row and row["value"])), "unlocked": st.unlocked,
+            "has_key": bool(st.byok_key), "key_hint": _hint(st.byok_key), "mode": st.mode,
+            "bindings": _bindings(), "default_base_url": s.provider_base_url}
+
+
+class ApiIn(BaseModel):
+    base_url: str | None = None
+    api_key: str | None = None
+
+
+@router.post("/settings/api")
+async def set_api(body: ApiIn, request: Request, user: UserCtx = Depends(current_user)):
+    st, s = state(request), get_settings()
+    changed_url = bool(body.base_url) and body.base_url.rstrip("/") != st.base_url
+    if changed_url:
+        if s.provider_locked and not st.unlocked:
+            raise HTTPException(403, "修改地址需要验证码：请先点右侧「解锁」")
+        if not body.base_url.startswith(("http://", "https://")):
+            raise HTTPException(400, "地址必须以 http(s):// 开头")
+        st.base_url = body.base_url.rstrip("/")
+    if body.api_key is not None:
+        st.byok_key = body.api_key.strip()
+        st.mode = "byok" if st.byok_key else st.mode
+    ok, detail, models = await _probe(st)
+    return {"ok": ok, "detail": detail, "model_count": len(models),
+            "base_url": st.base_url, "has_key": bool(st.byok_key), "key_hint": _hint(st.byok_key)}
+
+
+class BindingsIn(BaseModel):
+    image: str = ""
+    chat: str = ""
+    video: str = ""
+
+
+@router.post("/settings/models")
+async def set_bindings(body: BindingsIn, user: UserCtx = Depends(current_user)):
+    t = now()
+    with db() as c:
+        for k, v in (("image", body.image), ("chat", body.chat), ("video", body.video)):
+            if v:
+                c.execute("INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) "
+                          "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+                          (f"model.{k}", v, t))
+    return {"bindings": _bindings()}
+
+
+# ── 资产库（提示词 / 工作流等文档类资产，dx-canvas-asset-library/v1）──
+@router.get("/asset-library")
+async def asset_library(user: UserCtx = Depends(current_user)):
+    from ..config import RESOURCE_DIR
+    path = RESOURCE_DIR / "asset-library.json"
+    if not path.exists():
+        return {"format": "dx-canvas-asset-library/v1", "items": [], "groups": []}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise HTTPException(500, f"资产库读取失败: {exc}") from exc

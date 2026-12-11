@@ -10,7 +10,7 @@ import { api } from '../api/client'
 import {
   HANDLE, parseRow, pickImages, renderTpl, topoOrder, upstream,
   type AnyData, type FlowEdge, type FlowNode, type GraphFile,
-  type ImageData, type OutputData, type PromptData, type SkuData,
+  type ImageData, type OutputData, type PromptData, type SkuData, type TextData,
 } from './graph'
 
 /* ── 节点数据更新通道（避免把函数塞进 node.data 导致无法序列化）── */
@@ -46,6 +46,25 @@ function PromptNode({ id, data, selected }: NodeProps) {
         rows={4}
         value={d.text}
         placeholder="描述你要的画面，可换行"
+        onChange={e => update(id, { text: e.target.value })}
+      />
+      <Handle type="source" position={Position.Right} id={HANDLE.text} className="cx-handle" />
+    </NodeShell>
+  )
+}
+
+
+/* ── 纯文本便签节点 ───────────────────────────────────────── */
+function TextNoteNode({ id, data, selected }: NodeProps) {
+  const d = data as unknown as TextData
+  const { update } = useContext(CanvasCtx)
+  return (
+    <NodeShell title={d.title || '文本'} kind="text" selected={selected}>
+      <textarea
+        className="cx-ta nodrag"
+        rows={5}
+        value={d.text}
+        placeholder="便签 / 纯文本，连到生成节点左侧即可当提示词"
         onChange={e => update(id, { text: e.target.value })}
       />
       <Handle type="source" position={Position.Right} id={HANDLE.text} className="cx-handle" />
@@ -136,7 +155,7 @@ function OutputNode({ id, data, selected }: NodeProps) {
   )
 }
 
-const nodeTypes = { prompt: PromptNode, sku: SkuNode, image: ImageNode, output: OutputNode }
+const nodeTypes = { prompt: PromptNode, text: TextNoteNode, sku: SkuNode, image: ImageNode, output: OutputNode }
 
 /* ── 默认图 ─────────────────────────────────────────────────── */
 function defaultGraph(): { nodes: FlowNode[]; edges: FlowEdge[] } {
@@ -177,6 +196,8 @@ function Workspace() {
   const [sizes, setSizes] = useState<string[]>(['1024x1024'])
   const [modelErr, setModelErr] = useState('')
   const [banner, setBanner] = useState('')
+  const [libOpen, setLibOpen] = useState(false)
+  const [lib, setLib] = useState<{ id: string; title: string; prompt: string; promptRole?: string }[]>([])
   const { screenToFlowPosition, fitView } = useReactFlow()
   const running = useRef(false)
   const nodesRef = useRef(nodes)
@@ -212,6 +233,13 @@ function Workspace() {
       })
       .catch(() => { /* 用默认 */ })
   }, [setNodes])
+
+  /* 资产库（提示词预设，dx-canvas-asset-library/v1） */
+  useEffect(() => {
+    api.get<{ items: { id: string; kind: string; title: string; prompt: string; promptRole?: string }[] }>('/asset-library')
+      .then(r => setLib((r.items || []).filter(i => i.kind === 'prompt')))
+      .catch(() => setLib([]))
+  }, [])
 
   const update = useCallback((id: string, patch: Record<string, unknown>) => {
     setNodes(ns => ns.map(n => n.id === id ? { ...n, data: { ...n.data, ...patch } as AnyData } : n))
@@ -299,6 +327,7 @@ function Workspace() {
     const id = `n-${kind}-${Date.now().toString(36)}`
     const base: Record<AnyData['kind'], AnyData> = {
       prompt: { kind: 'prompt', text: '' } as PromptData,
+      text: { kind: 'text', text: '', title: '文本' } as TextData,
       sku: { kind: 'sku', rows: '', template: '{{product}}' } as SkuData,
       image: { kind: 'image', model: models[0] || '', size: '1024x1024', count: 1, text: '', state: 'idle', images: [] } as ImageData,
       output: { kind: 'output', images: [], title: '画布导出' } as OutputData,
@@ -336,6 +365,7 @@ function Workspace() {
         <div className="cx-toolbar">
           <button className="btn" onClick={() => addNode('prompt')}>+ 提示词</button>
           <button className="btn" onClick={() => addNode('sku')}>+ SKU 循环</button>
+          <button className="btn" onClick={() => addNode('text')}>+ 文本</button>
           <button className="btn" onClick={() => addNode('image')}>+ 生成图片</button>
           <button className="btn" onClick={() => addNode('output')}>+ 输出</button>
           <span className="cx-sep" />
@@ -343,6 +373,7 @@ function Workspace() {
           <button className="btn" onClick={delSelected} disabled={!selId}>删除选中</button>
           <span className="cx-sep" />
           <button className="btn" onClick={() => void fitView({ padding: 0.2 })}>适配视图</button>
+          <button className="btn" onClick={() => setLibOpen(v => !v)}>📚 资产库{lib.length ? `(${lib.length})` : ''}</button>
           <button className="btn" onClick={exportJson}>导出 JSON</button>
           <span className="cx-spacer" />
           {modelErr && <span className="cx-tag warn" title={modelErr}>模型目录未就绪</span>}
@@ -354,6 +385,23 @@ function Workspace() {
           </div>
         )}
 
+        {libOpen && (
+          <div className="cx-drawer">
+            <div className="cx-drawer-head">提示词资产库</div>
+            {!lib.length && <div className="cx-empty">暂无资产（resources/asset-library.json）</div>}
+            {lib.map(a => (
+              <button key={a.id} className="cx-lib-item" onClick={() => {
+                const id = `n-prompt-${Date.now().toString(36)}`
+                const pos = screenToFlowPosition({ x: window.innerWidth / 2 - 100, y: window.innerHeight / 2 - 60 })
+                setNodes(ns => [...ns, { id, type: 'prompt', position: pos, data: { kind: 'prompt', text: a.prompt } } as FlowNode])
+                setSelId(id); setLibOpen(false)
+              }}>
+                <b>{a.title}</b>
+                <small>{a.promptRole || 'prompt'}</small>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="cx-body">
           <div className="cx-flow">
             <ReactFlow

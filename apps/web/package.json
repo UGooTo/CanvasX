@@ -9,6 +9,7 @@
     "preview": "vite preview --host 127.0.0.1 --port 1420"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "@xyflow/react": "^12.12.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

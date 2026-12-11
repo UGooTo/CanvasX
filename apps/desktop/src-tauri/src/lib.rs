@@ -1,11 +1,23 @@
-use std::net::TcpStream;
+// CanvasX 桌面壳。
+// 设计要点：
+// 1) sidecar（Python FastAPI）在窗口创建**之前**拉起，避免 WebView 卡住时后端永远不起；
+// 2) 端口由系统分配（127.0.0.1:0），不写死任何端口；
+// 3) 前端通过 IPC（cx_call）访问后端，渲染层不出现任何 URL / 端口；
+// 4) 退出时杀掉 sidecar，避免残留进程占端口。
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+static PORT: AtomicU16 = AtomicU16::new(0);
+static CHILD: Mutex<Option<Child>> = Mutex::new(None);
 
 /// 启动诊断日志：只记路径与判定结果，不含任何凭据。
-/// 优先写 %APPDATA%/CanvasX/desktop.log；失败则退回 exe 同目录。
 fn dlog(msg: &str) {
-    use std::io::Write;
+    use std::io::Write as _;
     let mut targets: Vec<PathBuf> = Vec::new();
     if let Ok(base) = std::env::var("APPDATA") {
         targets.push(PathBuf::from(base).join("CanvasX").join("desktop.log"));
@@ -19,33 +31,24 @@ fn dlog(msg: &str) {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-        {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
             let _ = writeln!(f, "{}", msg);
             return;
         }
     }
 }
 
-/// 定位 Python sidecar 运行时。
-/// 顺序：exe 同目录（安装后布局）→ 源码树（tauri dev，向上找 3 层）。
-/// 不再依赖 AppHandle：sidecar 必须在窗口创建**之前**拉起，
-/// 否则 WebView2 一卡住，后端永远起不来，用户看到的就是「全都点不了」。
-fn locate_runtime() -> (PathBuf, PathBuf) {
-    let py_name = if cfg!(windows) {
-        "python/pythonw.exe"
-    } else {
-        "python/bin/python3"
-    };
+fn free_port() -> Option<u16> {
+    TcpListener::bind(("127.0.0.1", 0)).ok().and_then(|l| l.local_addr().ok()).map(|a| a.port())
+}
 
+/// 定位 Python sidecar：安装布局优先，其次开发树。
+fn locate_runtime() -> (PathBuf, PathBuf) {
+    let py_name = if cfg!(windows) { "python/pythonw.exe" } else { "python/bin/python3" };
     let mut bases: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             bases.push(dir.to_path_buf());
-            // target/release → tauri dev / 源码树
             for up in [2usize, 3, 4] {
                 let mut d = dir.to_path_buf();
                 for _ in 0..up {
@@ -60,16 +63,13 @@ fn locate_runtime() -> (PathBuf, PathBuf) {
     if let Ok(cwd) = std::env::current_dir() {
         bases.push(cwd);
     }
-
     for base in &bases {
-        // 打包布局
         let py = base.join("runtime").join(py_name);
         let script = base.join("runtime").join("sidecar").join("run.py");
         if py.exists() && script.exists() {
             dlog(&format!("[sidecar] packaged base={:?}", base));
             return (py, script);
         }
-        // 开发布局：便携 python + 源码 sidecar
         let dpy = base.join(py_name);
         let dscript = base.join("apps").join("sidecar").join("run.py");
         if dpy.exists() && dscript.exists() {
@@ -77,18 +77,26 @@ fn locate_runtime() -> (PathBuf, PathBuf) {
             return (dpy, dscript);
         }
     }
-
-    dlog("[sidecar] runtime not found in any candidate base");
+    dlog("[sidecar] runtime not found");
     (PathBuf::from("pythonw.exe"), PathBuf::from("apps/sidecar/run.py"))
 }
 
-fn spawn_sidecar() {
+fn start_sidecar() {
     let (py, script) = locate_runtime();
-    dlog(&format!("[sidecar] py={:?} script={:?}", py, script));
     if !py.exists() || !script.exists() {
         dlog("[sidecar] runtime missing, abort");
         return;
     }
+    let port = match free_port() {
+        Some(p) => p,
+        None => {
+            dlog("[sidecar] 无可用本地端口");
+            return;
+        }
+    };
+    PORT.store(port, Ordering::SeqCst);
+    dlog(&format!("[sidecar] port={} py={:?}", port, py));
+
     let workdir = script.parent().unwrap_or(&py).to_path_buf();
     let mut cmd = Command::new(&py);
     cmd.arg(&script)
@@ -97,28 +105,117 @@ fn spawn_sidecar() {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .env("CANVASX_SIDECAR_HOST", "127.0.0.1")
-        .env("CANVASX_SIDECAR_PORT", "8787");
+        .env("CANVASX_SIDECAR_PORT", port.to_string());
 
-    // 未配置云端账本时走本机内测模式（免登录、数据只在本机）。
-    // 一旦填了 CANVASX_BILLING_ENDPOINT，就必须 Casdoor 登录，不再放行。
+    // 未配置云端账本 → 本机内测模式（免登录）。接了账本就必须登录，不绕过。
     let has_billing = std::env::var("CANVASX_BILLING_ENDPOINT")
         .map(|v| !v.trim().is_empty())
         .unwrap_or(false);
     if !has_billing {
         cmd.env("CANVASX_DEV_MODE", "1");
-        dlog("[boot] local mode: CANVASX_DEV_MODE=1（未配置云端账本）");
     }
-
-    // CREATE_NO_WINDOW：Windows 下连 pythonw 都不弹控制台
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
     match cmd.spawn() {
-        Ok(child) => dlog(&format!("[sidecar] spawned pid={}", child.id())),
+        Ok(child) => {
+            let pid = child.id();
+            *CHILD.lock().unwrap() = Some(child);
+            dlog(&format!("[sidecar] spawned pid={} port={}", pid, port));
+        }
         Err(e) => dlog(&format!("[sidecar] spawn failed: {}", e)),
     }
+}
+
+/// 极简本机 HTTP 客户端（只走 127.0.0.1，无 TLS）。
+/// 渲染层不接触端口，所有请求都经这里转发。
+fn http_local(method: &str, path: &str, body: Option<&str>) -> Result<String, String> {
+    let port = PORT.load(Ordering::SeqCst);
+    if port == 0 {
+        return Err("sidecar 尚未就绪".into());
+    }
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let mut stream = loop {
+        match TcpStream::connect(("127.0.0.1", port)) {
+            Ok(s) => break s,
+            Err(e) => {
+                if Instant::now() > deadline {
+                    return Err(format!("后端未就绪：{e}"));
+                }
+                std::thread::sleep(Duration::from_millis(150));
+            }
+        }
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
+    let payload = body.unwrap_or("");
+    let req = format!(
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{payload}",
+        payload.len()
+    );
+    stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    stream.flush().ok();
+
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&raw).to_string();
+    let (head, body) = match text.split_once("\r\n\r\n") {
+        Some(v) => v,
+        None => return Err("后端返回格式异常".into()),
+    };
+    let status: u16 = head.lines().next().and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|s| s.parse().ok()).unwrap_or(0);
+    let body = if head.to_ascii_lowercase().contains("transfer-encoding: chunked") {
+        decode_chunked(body)
+    } else {
+        body.to_string()
+    };
+    if status >= 400 {
+        // 把后端的 detail 原样抛给前端，界面可以直接显示人话
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
+            if let Some(d) = v.get("detail").and_then(|x| x.as_str()) {
+                return Err(format!("{}|{}", status, d));
+            }
+        }
+        return Err(format!("{}|{}", status, body.chars().take(200).collect::<String>()));
+    }
+    Ok(body)
+}
+
+fn decode_chunked(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    loop {
+        let (size_line, tail) = match rest.split_once("\r\n") {
+            Some(v) => v,
+            None => break,
+        };
+        let size = usize::from_str_radix(size_line.trim(), 16).unwrap_or(0);
+        if size == 0 || tail.len() < size {
+            break;
+        }
+        out.push_str(&tail[..size]);
+        rest = tail[size..].strip_prefix("\r\n").unwrap_or(&tail[size..]);
+    }
+    out
+}
+
+#[tauri::command]
+fn cx_boot() -> u16 {
+    PORT.load(Ordering::SeqCst)
+}
+
+#[tauri::command]
+async fn cx_call(method: String, path: String, body: Option<String>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || http_local(&method, &path, body.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn cx_opened() -> bool {
+    PORT.load(Ordering::SeqCst) != 0
 }
 
 #[tauri::command]
@@ -126,29 +223,28 @@ fn open_external(url: String) -> Result<(), String> {
     open::that(url).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-fn sidecar_status() -> bool {
-    TcpStream::connect("127.0.0.1:8787").is_ok()
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // 发布版没有控制台，panic / 启动错误必须落日志，否则用户只看到「双击没反应」。
     std::panic::set_hook(Box::new(|info| {
         dlog(&format!("[panic] {}", info));
     }));
     dlog("[boot] run() entered");
 
-    // 先起后端，再建窗口：WebView2 挂掉也不影响 sidecar 与已有登录态。
-    std::thread::spawn(|| {
-        spawn_sidecar();
-    });
+    // 先起后端，再建窗口：WebView 出问题也不影响账号与任务。
+    std::thread::spawn(start_sidecar);
 
     let res = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
-        .invoke_handler(tauri::generate_handler![open_external, sidecar_status])
+        .invoke_handler(tauri::generate_handler![
+            cx_boot, cx_call, cx_opened, open_external
+        ])
         .run(tauri::generate_context!());
+
     if let Err(e) = res {
         dlog(&format!("[fatal] {}", e));
+    }
+    if let Some(mut child) = CHILD.lock().unwrap().take() {
+        let _ = child.kill();
+        dlog("[sidecar] killed on exit");
     }
 }

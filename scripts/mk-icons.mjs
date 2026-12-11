@@ -1,3 +1,7 @@
+// 生成应用图标（ico + 512 png）与侧栏 logo。
+// 依赖为一次性工具，未写进 package.json，重新生成前先：
+//   cd apps/web && npm i -D jimp png-to-ico
+//   node ../scripts/mk-icons.mjs   （需在 apps/web 目录下执行，便于解析 node_modules）
 import { Jimp } from 'jimp'
 import pngToIco from 'png-to-ico'
 import fs from 'node:fs'

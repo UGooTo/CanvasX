@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api/client'
 import { startLogin, submitCallback } from './auth/oidc'
+import CanvasWorkspace from './canvas/CanvasWorkspace'
 import type { AppConfig, BatchDetail, ModelInfo, Page, Preset, Template, Wallet } from './types'
 
 async function safeGet<T>(p: string, fb: T): Promise<T> {
@@ -20,7 +21,7 @@ function renderTpl(tpl: string, vars: Record<string, string>): string {
 }
 
 export default function App() {
-  const [page, setPage] = useState<Page>('batch')
+  const [page, setPage] = useState<Page>('canvas')
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [health, setHealth] = useState<{ dev_mode: boolean; provider_locked: boolean; version: string } | null>(null)
   const [me, setMe] = useState<{ name: string; sub: string; dev: boolean } | null>(null)
@@ -35,11 +36,29 @@ export default function App() {
       safeGet<Wallet | null>('/wallet', null),
     ])
     setHealth(h); setConfig(c); setMe(m); setWallet(w)
-    if (!h) setError('本地服务未启动：请在项目目录运行 sidecar（见 README）')
-    else setError('')
+    if (h) setError('')
   }, [])
 
-  useEffect(() => { void refresh() }, [refresh])
+  /* sidecar 在窗口之前异步拉起，前端需要轮询等它就绪（不再假设一开就有） */
+  useEffect(() => {
+    let alive = true
+    let tries = 0
+    const boot = async () => {
+      while (alive) {
+        const h = await safeGet<typeof health>('/health', null)
+        if (h) { setError(''); await refresh(); return }
+        tries += 1
+        if (tries > 40) {
+          setError('本地服务未能启动：请查看 %APPDATA%\\CanvasX\\desktop.log 与 sidecar.log')
+          return
+        }
+        setError(`正在启动本地服务…（第 ${tries} 次重试）`)
+        await new Promise(r => setTimeout(r, 1200))
+      }
+    }
+    void boot()
+    return () => { alive = false }
+  }, [refresh])
 
   const titles: Record<Page, string> = {
     batch: '批量任务台', canvas: '节点画布', assets: '素材库', settings: '设置', wallet: '钱包与 VIP',
@@ -79,13 +98,13 @@ export default function App() {
             <span>{me?.name || '未登录'}</span>
           </div>
         </header>
-        <main className="content">
+        <main className={`content ${page === 'canvas' ? 'content-flush' : ''}`}>
           {error && <div className="alert err">{error}</div>}
           {page === 'batch' && <BatchBoard config={config} onChanged={refresh} />}
           {page === 'settings' && <SettingsPage config={config} health={health} refresh={refresh} />}
           {page === 'wallet' && <WalletPage refresh={refresh} />}
           {page === 'assets' && <AssetsPage />}
-          {page === 'canvas' && <CanvasPage />}
+          {page === 'canvas' && <CanvasWorkspace />}
         </main>
       </div>
     </div>
@@ -433,22 +452,4 @@ function AssetsPage() {
   )
 }
 
-/* ── 画布（第二重点）───────────────────────────────────────── */
-function CanvasPage() {
-  return (
-    <>
-      <section className="card hero"><h2>节点画布 <span className="tag">第二重点 · 阶段 7</span></h2>
-        <p>保留原项目 DAG 的节点 / 连线 / 循环语义，重做为 React Flow 声明式可版本化工作流。</p></section>
-      <section className="card">
-        <h2>迁移计划</h2>
-        <table><thead><tr><th>原能力</th><th>CanvasX 对应</th><th>状态</th></tr></thead>
-          <tbody>
-            <tr><td>循环节点 / 批量</td><td>批量任务台 + task_items</td><td><span className="badge ok">已实现</span></td></tr>
-            <tr><td>提示词模板</td><td>prompt_templates + 变量渲染</td><td><span className="badge ok">已实现</span></td></tr>
-            <tr><td>画布 graph JSON</td><td>workflows 表 + React Flow</td><td><span className="badge warn">阶段 7</span></td></tr>
-            <tr><td>多模型串联</td><td>Gateway 能力路由 + DAG 编排</td><td><span className="badge warn">阶段 7</span></td></tr>
-          </tbody></table>
-      </section>
-    </>
-  )
-}
+/* ── 画布（CanvasWorkspace，见 ./canvas）────────────────────── */

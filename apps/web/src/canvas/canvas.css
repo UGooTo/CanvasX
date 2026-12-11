@@ -1,0 +1,56 @@
+/* 节点画布 —— 复用全局 CSS 变量，独立布局 */
+.cx-wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.content.content-flush { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+
+.cx-toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); flex: 0 0 auto; overflow-x: auto; }
+.cx-toolbar .btn { padding: 7px 12px; font-size: 12px; }
+.cx-sep { width: 1px; height: 20px; background: var(--line); flex: 0 0 auto; }
+.cx-spacer { flex: 1 1 auto; }
+
+.cx-banner { padding: 8px 14px; font-size: 12px; background: var(--accent-soft); color: var(--accent); border-bottom: 1px solid var(--line); }
+.cx-banner.warn { background: rgba(245,165,36,.1); color: #e8c98a; }
+
+.cx-body { flex: 1 1 auto; display: flex; min-height: 0; }
+.cx-flow { flex: 1 1 auto; min-width: 0; position: relative; background: var(--bg); }
+.cx-inspector { width: 290px; flex: 0 0 290px; border-left: 1px solid var(--line); background: var(--panel); padding: 16px; overflow-y: auto; }
+.cx-inspector h3 { font-size: 13px; margin-bottom: 14px; }
+.cx-empty { color: var(--muted); font-size: 12px; padding-top: 20px; text-align: center; }
+
+/* 节点 */
+.cx-node { width: 250px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.35); overflow: hidden; }
+.cx-node.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), 0 6px 20px rgba(0,0,0,.4); }
+.cx-node-head { display: flex; align-items: center; gap: 7px; padding: 8px 11px; font-size: 12px; font-weight: 600; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.cx-node-right { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.cx-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.kind-prompt .cx-dot { background: #5b8cff; }
+.kind-sku .cx-dot { background: #9b6bff; }
+.kind-image .cx-dot { background: #35c98b; }
+.kind-output .cx-dot { background: #f5a524; }
+.cx-node-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+
+.cx-ta, .cx-in { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; font-size: 12px; color: var(--text); outline: none; resize: vertical; line-height: 1.5; }
+.cx-ta:focus, .cx-in:focus { border-color: var(--accent); }
+.cx-ta { font-family: ui-monospace, Consolas, monospace; min-height: 54px; }
+.cx-row { display: flex; gap: 6px; }
+.cx-in.narrow { max-width: 96px; flex: 0 0 auto; }
+.cx-hint { font-size: 11px; color: var(--muted); }
+.cx-tag { font-size: 10px; padding: 1px 6px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); font-weight: 500; }
+.cx-tag.ok { color: var(--ok); border-color: rgba(53,201,139,.4); }
+.cx-tag.err { color: var(--err); border-color: rgba(244,103,107,.4); }
+.cx-tag.run { color: var(--warn); border-color: rgba(245,165,36,.4); }
+.cx-tag.warn { color: var(--warn); border-color: rgba(245,165,36,.4); margin-right: 6px; }
+.cx-err { font-size: 11px; color: #ffb3b5; background: rgba(244,103,107,.1); border: 1px solid rgba(244,103,107,.3); border-radius: 6px; padding: 6px 8px; word-break: break-all; }
+.cx-run { background: var(--accent); border: 1px solid var(--accent); color: #fff; border-radius: 7px; padding: 6px 10px; font-size: 12px; cursor: pointer; font-weight: 600; }
+.cx-run:disabled { opacity: .6; cursor: default; }
+.cx-thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.cx-thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 5px; border: 1px solid var(--line); display: block; }
+
+.cx-handle { width: 9px !important; height: 9px !important; background: var(--accent) !important; border: 2px solid var(--panel) !important; }
+
+/* React Flow 暗色适配 */
+.react-flow__controls { box-shadow: none; }
+.react-flow__controls-button { background: var(--panel-2); border-bottom: 1px solid var(--line); fill: var(--text); }
+.react-flow__controls-button:hover { background: var(--line); }
+.react-flow__minimap { background: var(--panel) !important; border: 1px solid var(--line); border-radius: 8px; }
+.react-flow__edge-path { stroke: #3a465c; stroke-width: 1.6; }
+.react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent); }

@@ -12,7 +12,7 @@ type LibDoc = { version: number; items: LibItem[]; groups: { id: string; name: s
 
 type OnlineAsset = {
   id: string; kind: string; title: string; category: string; tags: string[]; prompt: string
-  sourceUrl: string; license: string
+  sourceUrl: string; license: string; thumbUrl?: string; imageUrl?: string
 }
 
 const KINDS = [
@@ -150,6 +150,7 @@ function MineLibrary() {
             <div className="card-title">{it.title || '未命名'}</div>
             {it.prompt && <div className="card-body">{it.prompt.slice(0, 160)}</div>}
             {it.kind === 'image' && it.media?.assetId && <AssetThumb id={it.media.assetId} />}
+            {it.kind === 'reference' && it.media?.url && <img src={it.media.url} alt="" loading="lazy" className="card-media" onError={e => (e.currentTarget.style.display = 'none')} />}
             <div className="card-foot">
               <span className="muted small">{it.source === 'system' ? '系统' : it.source === 'app' ? '应用' : '我'}</span>
               <span className="spacer" />
@@ -204,7 +205,17 @@ function OnlineLibrary() {
   const [offset, setOffset] = useState(0)
   const [loading, setLoading] = useState(false)
   const [meta, setMeta] = useState<{ source: string; license: string; metadataOnly: boolean } | null>(null)
+  const [preview, setPreview] = useState('')
+  const [favSet, setFavSet] = useState<Set<string>>(new Set())
+  const sentinel = useRef<HTMLDivElement>(null)
   const seq = useRef(0)
+
+  const fav = async (a: OnlineAsset) => {
+    try {
+      await api.post(`/online-assets/${a.id}/import`, { destination: 'favorites' })
+      setFavSet(prev => new Set(prev).add(a.id))
+    } catch { /* 提示可忽略 */ }
+  }
 
   const fetchPage = useCallback(async (reset: boolean) => {
     setLoading(true)
@@ -222,6 +233,16 @@ function OnlineLibrary() {
   }, [kind, q, offset])
 
   useEffect(() => { void fetchPage(true) }, [kind, q]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const el = sentinel.current
+    if (!el) return
+    const io = new IntersectionObserver(entries => {
+      if (entries[0].isIntersecting && assets.length < total && !loading) void fetchPage(false)
+    }, { rootMargin: '320px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [assets.length, total, loading, fetchPage])
 
   return (
     <>
@@ -255,15 +276,21 @@ function OnlineLibrary() {
       <div className="asset-grid">
         {assets.map(a => (
           <div className="asset-card" key={a.id}>
-            <div className="card-top"><span className="badge">{a.kind}</span><span className="badge">{a.category}</span></div>
+            {a.thumbUrl && <img src={a.thumbUrl} alt="" loading="lazy" className="card-media"
+              onClick={() => setPreview(a.imageUrl || a.thumbUrl || '')}
+              onError={e => (e.currentTarget.style.display = 'none')} />}
+            <div className="card-top"><span className="badge">{a.kind}</span><span className="badge">{a.category}</span>{favSet.has(a.id) && <span className="badge ok">已收藏</span>}</div>
             <div className="card-title">{a.title}</div>
-            <div className="card-body">{a.prompt?.slice(0, 120)}</div>
+            <div className="card-body">{a.prompt?.slice(0, 80)}</div>
             <div className="card-foot">
-              <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void shell.open(a.sourceUrl)}>打开原站</button>
+              <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void fav(a)}>{favSet.has(a.id) ? '已收藏' : '收藏'}</button>
+              <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void shell.open(a.imageUrl || a.sourceUrl)}>下载</button>
             </div>
           </div>
         ))}
       </div>
+      <div ref={sentinel} style={{ height: 1 }} />
+      {preview && <div className="modal-mask" onClick={() => setPreview('')}><div className="modal wide" onClick={e => e.stopPropagation()}><img src={preview} alt="" style={{ width: '100%', borderRadius: 8 }} /></div></div>}
       {!assets.length && !loading && <div className="muted small" style={{ padding: 40, textAlign: 'center' }}>没有匹配的素材，试试换个关键词或分类。</div>}
       {assets.length < total && (
         <div style={{ textAlign: 'center', padding: 16 }}>

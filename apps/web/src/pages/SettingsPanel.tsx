@@ -100,7 +100,7 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
       <aside className="settings-side">
         <div className="sx">平台列表</div>
         <button className="platform-item on">
-          <img className="platform-logo" src="/platform-yugu.png" alt="" />
+          <img className="platform-logo" src="/logo.png" alt="" />
           <div><b>鱼骨API</b><small>{st?.base_url || '—'}</small></div>
         </button>
         <div className="sx">CLI 设置</div>

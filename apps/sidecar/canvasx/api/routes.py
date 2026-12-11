@@ -638,6 +638,43 @@ async def online_catalog(request: Request, user: UserCtx = Depends(current_user)
     }
 
 
+@router.post("/online-assets/{asset_id}/import")
+async def import_online_asset(asset_id: str, request: Request,
+                              user: UserCtx = Depends(current_user), body: dict | None = None):
+    """收藏在线素材到「我的资产库」（关联素材 tab）。sourceKey 幂等，重复收藏只刷新不新增。"""
+    from ..config import RESOURCE_DIR
+    catf = RESOURCE_DIR / "online-catalog.json"
+    cat = json.loads(catf.read_text(encoding="utf-8")) if catf.exists() else {"assets": []}
+    a = next((x for x in cat.get("assets", []) if x.get("id") == asset_id), None)
+    if not a:
+        raise HTTPException(404, "素材不存在")
+
+    s = get_settings()
+    f = _lib_file(s)
+    if not f.exists():
+        _seed_library(s)
+    doc = json.loads(f.read_text(encoding="utf-8"))
+    items = doc.get("items", [])
+    source_key = "system-character:" + asset_id
+    t_ms = int(time.time() * 1000)
+    existing = next((i for i in items if i.get("sourceKey") == source_key), None)
+    if existing:
+        existing["updatedAt"] = t_ms
+    else:
+        items.append({
+            "id": new_id("ref-"), "kind": "reference",
+            "title": a.get("title", ""), "tags": a.get("tags", []),
+            "prompt": f'{a.get("prompt", "")}\n素材来源：{a.get("sourceUrl", "")}\n授权：{a.get("license", "")}',
+            "source": "app", "sourceKey": source_key,
+            "media": {"url": a.get("thumbUrl", ""), "kind": "image", "mime": "image/jpeg"},
+            "createdAt": t_ms, "updatedAt": t_ms,
+        })
+    doc["items"] = items
+    doc["version"] = doc.get("version", 1) + 1
+    f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True, "count": len(items)}
+
+
 # ── 资产库（提示词 / 工作流等文档类资产，dx-canvas-asset-library/v1）──
 def _lib_file(s: Settings):
     return s.data_dir / "asset-library.json"

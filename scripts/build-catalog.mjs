@@ -12,6 +12,7 @@ const OUT = path.resolve(fileURLToPath(new URL('../resources/online-catalog.json
 
 const LICENSE = '仅供个人学习与合法创作，版权归原作者（ギア @giaaibusi 等），禁止商用与倒卖'
 const LICENSE_URL = 'https://github.com/anhao/ai-pose-gallery-zh#readme'
+const RAW = 'https://raw.githubusercontent.com/anhao/ai-pose-gallery-zh/main/'
 
 function read(name) {
   const p = path.join(SRC, name)
@@ -29,6 +30,7 @@ for (const p of read('pose-zh.json')) {
     title: `${norm(p.姿势名称) || slug}（${norm(p.角度)}）`,
     category: norm(p.分类), tags: [norm(p.体系)].filter(Boolean),
     prompt: norm(p.检索), adult: false,
+    thumbUrl: RAW + norm(p.缩略图), imageUrl: RAW + norm(p.原图),
     license: LICENSE, licenseUrl: LICENSE_URL,
     sourceUrl: `https://github.com/anhao/ai-pose-gallery-zh/blob/main/img/${norm(p.原图)}`,
   })
@@ -40,6 +42,7 @@ for (const c of read('costume-zh.json')) {
     title: norm(c.服装名称), category: norm(c.分类),
     tags: (norm(c.标签) || '').split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 4),
     prompt: norm(c.检索), adult: false,
+    thumbUrl: RAW + norm(c.缩略图), imageUrl: RAW + norm(c.原图),
     license: LICENSE, licenseUrl: LICENSE_URL,
     sourceUrl: `https://github.com/anhao/ai-pose-gallery-zh/blob/main/img/${norm(c.原图)}`,
   })
@@ -51,6 +54,7 @@ for (const r of read('portrait-zh.json')) {
     title: norm(r.标题) || norm(r.发型名称), category: `${norm(r.分区)}/${norm(r.发长)}`,
     tags: [norm(r.发型名称)].filter(Boolean),
     prompt: norm(r.检索), adult: false,
+    thumbUrl: RAW + norm(r.缩略图), imageUrl: RAW + norm(r.原图),
     license: LICENSE, licenseUrl: LICENSE_URL,
     sourceUrl: `https://github.com/anhao/ai-pose-gallery-zh/blob/main/img/${norm(r.原图)}`,
   })

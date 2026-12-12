@@ -41,7 +41,7 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
   const [models, setModels] = useState<string[]>([])
   const [askCode, setAskCode] = useState(false)
   const [code, setCode] = useState('')
-  const [pendingBase, setPendingBase] = useState('')
+  const [localUnlocked, setLocalUnlocked] = useState(false)
   const [bind, setBind] = useState({ image: '', chat: '', video: '' })
 
   const load = useCallback(async () => {
@@ -53,12 +53,11 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
   }, [])
   useEffect(() => { void load() }, [load])
 
-  const saveKey = async (targetBase?: string) => {
+  const saveKey = async () => {
     setBusy(true); setMsg('')
     try {
       const body: Record<string, string> = {}
       if (key.trim()) body.api_key = key.trim()
-      if (targetBase) body.base_url = targetBase
       const r = await api.post<{ ok: boolean; detail: string; model_count: number; base_url: string }>('/settings/api', body)
       setMsg(r.ok ? `连接正常，可用模型 ${r.model_count} 个` : `连接失败：${r.detail}`)
       if (r.ok) {
@@ -67,9 +66,7 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
         if (r.model_count) await pullModels()
       }
     } catch (e) {
-      const m = String((e as Error).message || e)
-      if (m.includes('验证码')) { setPendingBase(targetBase || ''); setAskCode(true) }
-      else setMsg(m)
+      setMsg(String((e as Error).message || e))
     } finally { setBusy(false) }
   }
 
@@ -84,8 +81,20 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
     try {
       await api.post('/settings/unlock', { code })
       setAskCode(false); setCode('')
-      await saveKey(pendingBase || base)
+      setLocalUnlocked(true)
+      setMsg('已解锁，现在可以修改请求地址，改完点「保存」')
     } catch (e) { setMsg(`验证码不正确：${(e as Error).message}`) }
+  }
+
+  const saveUrl = async () => {
+    setBusy(true); setMsg('')
+    try {
+      await api.post<{ base_url: string }>('/settings/api', { base_url: base })
+      setLocalUnlocked(false)
+      setMsg('API 中转站地址已更新')
+      await load(); onChanged()
+    } catch (e) { setMsg(String((e as Error).message || e)) }
+    finally { setBusy(false) }
   }
 
   const saveBindings = async () => {
@@ -118,11 +127,13 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
             <label className="label">默认官方算力池，更换请联系交流群获取验证码</label>
             <div className="row tight">
               <input className="input" value={base} onChange={e => setBase(e.target.value)}
-                disabled={!!st?.locked} style={{ flex: 1 }} />
-              <button className="btn" onClick={() => { setPendingBase(base); setAskCode(true) }}>解锁</button>
+                disabled={!localUnlocked} style={{ flex: 1 }} />
+              {localUnlocked
+                ? <button className="btn btn-primary" disabled={busy} onClick={() => void saveUrl()}>保存</button>
+                : <button className="btn" onClick={() => setAskCode(true)}>解锁</button>}
             </div>
             <div className="muted small" style={{ marginTop: 6 }}>
-              默认：https://api.ugooto-ai.com/v1（官方算力池） · {st?.locked ? '已锁定' : '未锁定'}
+              默认：https://api.ugooto-ai.com/v1（官方算力池） · {localUnlocked ? '已解锁，可编辑' : '已锁定'}
             </div>
           </div>
           <div className="field">

@@ -749,25 +749,175 @@ async def generate_asset(body: GenAssetIn, request: Request, user: UserCtx = Dep
                       "meta": '{"name":"生成资产"}', "created_at": now()}}
 
 
-# ── 画布文档（version 乐观锁）──────────────────────────────
-def _canvas_file(s: Settings):
-    return s.data_dir / "canvas.json"
+# ── 画布：多文档 + 分组 + 版本乐观锁 ────────────────────────
+def _idx_file(s: Settings):
+    return s.data_dir / "canvases.json"
 
 
-@router.get("/canvas")
-async def get_canvas(request: Request):
+def _doc_file(s: Settings, cid: str):
+    return s.data_dir / f"canvas-{cid}.json"
+
+
+def _load_idx(s: Settings) -> dict:
+    f = _idx_file(s)
+    if f.exists():
+        try:
+            return json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    # 迁移旧版单文档 canvas.json → default
+    idx = {"version": 1, "groups": [], "canvases": []}
+    old = s.data_dir / "canvas.json"
+    if old.exists():
+        try:
+            doc = json.loads(old.read_text(encoding="utf-8"))
+            t = int(time.time() * 1000)
+            idx["canvases"].append({
+                "id": "default", "title": "未命名画布", "groupId": None,
+                "createdAt": t, "updatedAt": t, "cardCount": len(doc.get("nodes", [])), "bytes": 0,
+            })
+            _doc_file(s, "default").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+    return idx
+
+
+def _save_idx(s: Settings, idx: dict) -> None:
+    _idx_file(s).parent.mkdir(parents=True, exist_ok=True)
+    _idx_file(s).write_text(json.dumps(idx, ensure_ascii=False), encoding="utf-8")
+
+
+@router.get("/canvas-groups")
+async def canvas_groups(request: Request):
+    idx = _load_idx(get_settings())
+    groups = sorted(idx.get("groups", []), key=lambda g: g.get("order", 0))
+    return {"groups": groups}
+
+
+class GroupIn(BaseModel):
+    name: str
+
+
+@router.post("/canvas-groups")
+async def canvas_group_create(body: GroupIn, user: UserCtx = Depends(current_user)):
     s = get_settings()
-    f = _canvas_file(s)
-    if not f.exists():
-        return {"id": "default", "version": 0,
-                "viewport": {"x": 0, "y": 0, "scale": 1}, "nodes": [], "edges": []}
+    idx = _load_idx(s)
+    name = (body.name or "").strip()
+    if not name:
+        raise HTTPException(400, "分组名不能为空")
+    gid = new_id("grp-")
+    order = len(idx.get("groups", []))
+    idx.setdefault("groups", []).append({"id": gid, "name": name, "order": order})
+    _save_idx(s, idx)
+    return {"groups": idx["groups"]}
+
+
+class ReorderIn(BaseModel):
+    ids: list[str] = Field(default_factory=list)
+
+
+@router.post("/canvas-groups/reorder")
+async def canvas_group_reorder(body: ReorderIn, user: UserCtx = Depends(current_user)):
+    s = get_settings()
+    idx = _load_idx(s)
+    order = {gid: i for i, gid in enumerate(body.ids)}
+    for g in idx.get("groups", []):
+        if g["id"] in order:
+            g["order"] = order[g["id"]]
+    _save_idx(s, idx)
+    return {"ok": True}
+
+
+@router.delete("/canvas-groups/{gid}")
+async def canvas_group_delete(gid: str, user: UserCtx = Depends(current_user)):
+    s = get_settings()
+    idx = _load_idx(s)
+    idx["groups"] = [g for g in idx.get("groups", []) if g["id"] != gid]
+    for c in idx.get("canvases", []):
+        if c.get("groupId") == gid:
+            c["groupId"] = None
+    _save_idx(s, idx)
+    return {"ok": True}
+
+
+@router.get("/canvases")
+async def canvases_list(request: Request, sort: str = "updated"):
+    idx = _load_idx(get_settings())
+    cs = list(idx.get("canvases", []))
+    if sort == "name":
+        cs.sort(key=lambda c: c.get("title", ""))
+    else:
+        cs.sort(key=lambda c: c.get("updatedAt", 0), reverse=True)
+    return {"groups": idx.get("groups", []), "canvases": cs}
+
+
+class CanvasCreateIn(BaseModel):
+    title: str = "未命名画布"
+
+
+@router.post("/canvases")
+async def canvas_create(body: CanvasCreateIn, user: UserCtx = Depends(current_user)):
+    s = get_settings()
+    idx = _load_idx(s)
+    cid = new_id("cv-")
+    t = int(time.time() * 1000)
+    meta = {"id": cid, "title": (body.title or "").strip() or "未命名画布", "groupId": None,
+            "createdAt": t, "updatedAt": t, "cardCount": 0, "bytes": 0}
+    idx.setdefault("canvases", []).append(meta)
+    _doc_file(s, cid).write_text(json.dumps(
+        {"id": cid, "title": meta["title"], "version": 0,
+         "viewport": {"x": 0, "y": 0, "scale": 1}, "nodes": [], "edges": []},
+        ensure_ascii=False), encoding="utf-8")
+    _save_idx(s, idx)
+    return meta
+
+
+class RenameIn(BaseModel):
+    title: str
+
+
+@router.post("/canvases/{cid}/rename")
+async def canvas_rename(cid: str, body: RenameIn, user: UserCtx = Depends(current_user)):
+    s = get_settings()
+    idx = _load_idx(s)
+    title = (body.title or "").strip()
+    if not title:
+        raise HTTPException(400, "名称不能为空")
+    for c in idx.get("canvases", []):
+        if c["id"] == cid:
+            c["title"] = title
+            c["updatedAt"] = int(time.time() * 1000)
+    _save_idx(s, idx)
+    return {"ok": True}
+
+
+class MoveIn(BaseModel):
+    groupId: str | None = None
+
+
+@router.post("/canvases/{cid}/move")
+async def canvas_move(cid: str, body: MoveIn, user: UserCtx = Depends(current_user)):
+    s = get_settings()
+    idx = _load_idx(s)
+    for c in idx.get("canvases", []):
+        if c["id"] == cid:
+            c["groupId"] = body.groupId
+            c["updatedAt"] = int(time.time() * 1000)
+    _save_idx(s, idx)
+    return {"ok": True}
+
+
+@router.delete("/canvases/{cid}")
+async def canvas_delete(cid: str, user: UserCtx = Depends(current_user)):
+    s = get_settings()
+    idx = _load_idx(s)
+    idx["canvases"] = [c for c in idx.get("canvases", []) if c["id"] != cid]
+    _save_idx(s, idx)
     try:
-        doc = json.loads(f.read_text(encoding="utf-8"))
+        _doc_file(s, cid).unlink(missing_ok=True)
     except Exception:
-        doc = {"id": "default", "version": 0, "viewport": {"x": 0, "y": 0, "scale": 1},
-               "nodes": [], "edges": []}
-    doc.setdefault("version", 0)
-    return doc
+        pass
+    return {"ok": True}
 
 
 class CanvasIn(BaseModel):
@@ -777,10 +927,24 @@ class CanvasIn(BaseModel):
     viewport: dict = Field(default_factory=dict)
 
 
-@router.put("/canvas")
-async def save_canvas(body: CanvasIn, request: Request, user: UserCtx = Depends(current_user)):
+@router.get("/canvas/{cid}")
+async def get_canvas(cid: str, request: Request):
     s = get_settings()
-    f = _canvas_file(s)
+    f = _doc_file(s, cid)
+    if not f.exists():
+        raise HTTPException(404, "画布不存在")
+    try:
+        doc = json.loads(f.read_text(encoding="utf-8"))
+    except Exception:
+        doc = {"id": cid, "version": 0, "viewport": {"x": 0, "y": 0, "scale": 1}, "nodes": [], "edges": []}
+    doc.setdefault("version", 0)
+    return doc
+
+
+@router.put("/canvas/{cid}")
+async def save_canvas(cid: str, body: CanvasIn, request: Request, user: UserCtx = Depends(current_user)):
+    s = get_settings()
+    f = _doc_file(s, cid)
     cur = {"version": 0}
     if f.exists():
         try:
@@ -789,11 +953,17 @@ async def save_canvas(body: CanvasIn, request: Request, user: UserCtx = Depends(
             cur = {"version": 0}
     if body.version != cur.get("version", 0):
         raise HTTPException(409, f"画布版本冲突：本地 {body.version} / 服务端 {cur.get('version', 0)}，请刷新")
-    doc = {"id": "default", "version": cur.get("version", 0) + 1,
+    doc = {"id": cid, "version": cur.get("version", 0) + 1,
            "viewport": body.viewport or {"x": 0, "y": 0, "scale": 1},
            "nodes": body.nodes, "edges": body.edges}
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    idx = _load_idx(s)
+    for c in idx.get("canvases", []):
+        if c["id"] == cid:
+            c["updatedAt"] = int(time.time() * 1000)
+            c["cardCount"] = len(body.nodes)
+    _save_idx(s, idx)
     return doc
 
 

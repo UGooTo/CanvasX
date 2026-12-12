@@ -177,3 +177,14 @@ h1.big { font-size: 24px; font-weight: 700; }
 .modal.wide img { display: block; }
 .card-media.online-thumb { aspect-ratio: 3 / 4; }
 .foot-copy { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+
+/* 全部画布列表 */
+.canvas-list { display: flex; flex-direction: column; gap: 14px; }
+.group-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gchip { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; font-size: 12px; }
+.gchip.on { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.gchip.add { border-style: dashed; }
+.gchip-wrap { display: inline-flex; align-items: center; gap: 2px; }
+.gchip-mini { border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; width: 18px; height: 18px; font-size: 11px; border-radius: 5px; line-height: 1; }
+.card-preview { aspect-ratio: 4/3; background: var(--panel-2); border-radius: 8px; display: grid; place-items: center; }
+.card-preview-empty { font-size: 30px; color: var(--muted); }

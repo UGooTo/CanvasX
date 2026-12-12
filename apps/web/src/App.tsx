@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api/client'
-import CanvasWorkspace from './canvas/CanvasWorkspace'
+import CanvasListPage from './pages/CanvasListPage'
 import BatchBoard from './pages/BatchBoard'
 import AssetsPage from './pages/AssetsPage'
 import SettingsPanel from './pages/SettingsPanel'
@@ -134,7 +134,7 @@ export default function App() {
           ) : (
             <>
               {page === 'batch' && <BatchBoard config={config} keyReady={keyReady} onNeedKey={() => setShowSettings(true)} />}
-              {page === 'canvas' && <CanvasWorkspace />}
+              {page === 'canvas' && <CanvasListPage />}
               {page === 'assets-mine' && <AssetsPage initial="mine" />}
               {page === 'assets-online' && <AssetsPage initial="online" />}
               {page === 'workspace-canvas' && <WorkspaceCanvas />}

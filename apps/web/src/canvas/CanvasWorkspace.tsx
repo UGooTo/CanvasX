@@ -9,15 +9,13 @@ import './canvas.css'
 import { api } from '../api/client'
 import {
   HANDLE, parseRow, pickImages, renderTpl, topoOrder, upstream,
-  type AnyData, type FlowEdge, type FlowNode, type GraphFile,
+  type AnyData, type FlowEdge, type FlowNode,
   type ImageData, type OutputData, type PromptData, type SkuData, type TextData,
 } from './graph'
 
 /* ── 节点数据更新通道（避免把函数塞进 node.data 导致无法序列化）── */
 type Ctx = { update: (id: string, patch: Record<string, unknown>) => void; runOne: (id: string) => void }
 const CanvasCtx = createContext<Ctx>({ update: () => {}, runOne: () => {} })
-
-const STORE = 'canvasx.graph.v2'
 
 const MODELS_CACHE = 'canvasx.models.image'
 
@@ -187,7 +185,9 @@ function defaultGraph(): { nodes: FlowNode[]; edges: FlowEdge[] } {
 }
 
 /* ── 画布主体 ───────────────────────────────────────────────── */
-function Workspace() {
+function Workspace({ docId, title, onBack, onRename }: {
+  docId: string; title?: string; onBack?: () => void; onRename?: (t: string) => void
+}) {
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>([])
   const [selId, setSelId] = useState('')
@@ -215,15 +215,10 @@ function Workspace() {
   useEffect(() => {
     const load = async () => {
       try {
-        const d = await api.get<{ version: number; nodes: FlowNode[]; edges: FlowEdge[] }>('/canvas')
+        const d = await api.get<{ version: number; nodes: FlowNode[]; edges: FlowEdge[] }>(`/canvas/${docId}`)
         if (d.nodes && d.nodes.length) {
           setNodes(d.nodes); setEdges(d.edges)
         } else {
-          // 迁移旧的 localStorage，否则用默认图
-          const raw = localStorage.getItem(STORE)
-          if (raw) {
-            try { const g = JSON.parse(raw) as GraphFile; if (g.nodes?.length) { setNodes(g.nodes); setEdges(g.edges || []); return } } catch { /* ignore */ }
-          }
           const dg = defaultGraph(); setNodes(dg.nodes); setEdges(dg.edges)
         }
         versionRef.current = d.version || 0
@@ -238,13 +233,13 @@ function Workspace() {
     if (!loadedRef.current) return
     const t = window.setTimeout(async () => {
       try {
-        const d = await api.put<{ version: number }>('/canvas', { version: versionRef.current, nodes, edges, viewport: {} })
+        const d = await api.put<{ version: number }>(`/canvas/${docId}`, { version: versionRef.current, nodes, edges, viewport: {} })
         versionRef.current = d.version
       } catch (e) {
         const m = String((e as Error).message || e)
         if (m.includes('冲突')) {
           try {
-            const d = await api.get<{ version: number; nodes: FlowNode[]; edges: FlowEdge[] }>('/canvas')
+            const d = await api.get<{ version: number; nodes: FlowNode[]; edges: FlowEdge[] }>(`/canvas/${docId}`)
             setNodes(d.nodes); setEdges(d.edges); versionRef.current = d.version || 0
             setBanner('画布已在别处更新，已刷新为最新版本')
           } catch { /* ignore */ }
@@ -485,12 +480,27 @@ function Workspace() {
 
   const onNodeDragStop = useCallback(() => commit(true), [commit])
 
+  const saveNow = useCallback(async () => {
+    try {
+      const d = await api.put<{ version: number }>(`/canvas/${docId}`, { version: versionRef.current, nodes: nodesRef.current, edges: edgesRef.current, viewport: {} })
+      versionRef.current = d.version
+      setBanner('已保存')
+    } catch (e) {
+      setBanner(`保存失败：${(e as Error).message || e}`)
+    }
+  }, [docId])
+
   const selected = nodes.find(n => n.id === selId)
   const selData = selected?.data
 
   return (
     <CanvasCtx.Provider value={{ update, runOne }}>
       <div className="cx-wrap">
+        <div className="cx-topbar">
+          {onBack && <button className="btn" onClick={onBack}>← 返回</button>}
+          <input className="cx-title" value={title || ''} onChange={e => onRename?.(e.target.value)} placeholder="画布名称" />
+          <button className="btn btn-primary" onClick={() => void saveNow()}>保存</button>
+        </div>
         <div className="cx-toolbar">
           <button className="btn" onClick={() => addNode('prompt')}>+ 提示词</button>
           <button className="btn" onClick={() => addNode('sku')}>+ SKU 循环</button>
@@ -620,10 +630,10 @@ function Workspace() {
   )
 }
 
-export default function CanvasWorkspace() {
+export default function CanvasWorkspace(props: { docId: string; title?: string; onBack?: () => void; onRename?: (t: string) => void }) {
   return (
     <ReactFlowProvider>
-      <Workspace />
+      <Workspace {...props} />
     </ReactFlowProvider>
   )
 }

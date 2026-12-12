@@ -1,0 +1,167 @@
+import { useCallback, useEffect, useState } from 'react'
+import { api } from '../api/client'
+import CanvasWorkspace from '../canvas/CanvasWorkspace'
+
+type CanvasMeta = {
+  id: string; title: string; groupId: string | null
+  createdAt: number; updatedAt: number; cardCount: number; bytes: number
+}
+type Group = { id: string; name: string; order: number }
+
+function rel(ts: number) {
+  const d = Date.now() - ts
+  const m = Math.floor(d / 60000)
+  if (m < 1) return '刚刚'
+  if (m < 60) return `${m} 分钟前`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h} 小时前`
+  return `${Math.floor(h / 24)} 天前`
+}
+
+export default function CanvasListPage() {
+  const [canvases, setCanvases] = useState<CanvasMeta[]>([])
+  const [groups, setGroups] = useState<Group[]>([])
+  const [filter, setFilter] = useState<string>('all') // all | groupId
+  const [sort, setSort] = useState<'updated' | 'name'>('updated')
+  const [open, setOpen] = useState<CanvasMeta | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    const r = await api.get<{ canvases: CanvasMeta[]; groups: Group[] }>(`/canvases?sort=${sort}`)
+    setCanvases(r.canvases); setGroups(r.groups)
+  }, [sort])
+  useEffect(() => { void load() }, [load])
+
+  const create = async () => {
+    setBusy(true)
+    try {
+      const c = await api.post<CanvasMeta>('/canvases', { title: '未命名画布' })
+      await load()
+      setOpen(c)
+    } finally { setBusy(false) }
+  }
+
+  const createGroup = async () => {
+    const name = window.prompt('分组名称')
+    if (!name?.trim()) return
+    await api.post('/canvas-groups', { name })
+    await load()
+  }
+
+  const delGroup = async (id: string) => {
+    if (!window.confirm('删除该分组？分组内的画布会变为「未分组」，不会被删除。')) return
+    await api.del(`/canvas-groups/${id}`)
+    await load()
+  }
+
+  const moveGroup = async (id: string, dir: -1 | 1) => {
+    const ordered = [...groups].sort((a, b) => a.order - b.order)
+    const i = ordered.findIndex(g => g.id === id)
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= ordered.length) return
+    ;[ordered[i], ordered[j]] = [ordered[j], ordered[i]]
+    await api.post('/canvas-groups/reorder', { ids: ordered.map(g => g.id) })
+    await load()
+  }
+
+  const rename = async (c: CanvasMeta) => {
+    const t = window.prompt('画布名称', c.title)
+    if (!t?.trim()) return
+    await api.post(`/canvases/${c.id}/rename`, { title: t })
+    await load()
+  }
+
+  const move = async (c: CanvasMeta, groupId: string | null) => {
+    await api.post(`/canvases/${c.id}/move`, { groupId })
+    await load()
+  }
+
+  const remove = async (c: CanvasMeta) => {
+    if (!window.confirm(`删除画布「${c.title}」？此操作不可恢复。`)) return
+    await api.del(`/canvases/${c.id}`)
+    await load()
+  }
+
+  const exportJson = async (c: CanvasMeta) => {
+    const d = await api.get<{ nodes: unknown[]; edges: unknown[] }>(`/canvas/${c.id}`)
+    const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `${c.title || 'canvasx'}.json`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
+  const visible = filter === 'all' ? canvases : canvases.filter(c => c.groupId === filter)
+
+  if (open) {
+    return (
+      <CanvasWorkspace
+        docId={open.id} title={open.title}
+        onBack={() => { setOpen(null); void load() }}
+        onRename={t => { open.title = t; void api.post(`/canvases/${open.id}/rename`, { title: t }).catch(() => {}) }}
+      />
+    )
+  }
+
+  return (
+    <div className="canvas-list">
+      <div className="assets-head">
+        <div>
+          <div className="eyebrow">WORKSPACE</div>
+          <h1 className="big">全部画布</h1>
+          <div className="muted small">管理画布，让生成成果归档在一个可检索空间。</div>
+        </div>
+        <div className="row tight">
+          <button className="btn btn-primary" disabled={busy} onClick={() => void create()}>＋ 新建画布</button>
+        </div>
+      </div>
+
+      <div className="group-row">
+        <button className={`gchip ${filter === 'all' ? 'on' : ''}`} onClick={() => setFilter('all')}>全部画布</button>
+        {groups.map(g => (
+          <span className="gchip-wrap" key={g.id}>
+            <button className={`gchip ${filter === g.id ? 'on' : ''}`} onClick={() => setFilter(g.id)}>{g.name}</button>
+            <button className="gchip-mini" onClick={() => void moveGroup(g.id, -1)}>↑</button>
+            <button className="gchip-mini" onClick={() => void moveGroup(g.id, 1)}>↓</button>
+            <button className="gchip-mini" onClick={() => void delGroup(g.id)}>×</button>
+          </span>
+        ))}
+        <button className="gchip add" onClick={() => void createGroup()}>＋ 新建分组</button>
+        <span className="spacer" />
+        <button className={`btn ${sort === 'updated' ? 'btn-primary' : ''}`} onClick={() => setSort('updated')}>按时间</button>
+        <button className={`btn ${sort === 'name' ? 'btn-primary' : ''}`} onClick={() => setSort('name')}>按名称</button>
+      </div>
+
+      <div className="asset-grid">
+        {visible.map(c => (
+          <div className="asset-card canvas-card" key={c.id} onClick={() => setOpen(c)}>
+            <div className="card-preview">
+              <div className="card-preview-empty">◇</div>
+            </div>
+            <div className="card-title">{c.title}</div>
+            <div className="muted small">{c.cardCount} 个节点 · {rel(c.updatedAt)}</div>
+            <div className="card-foot" onClick={e => e.stopPropagation()}>
+              <select className="select" style={{ padding: '3px 6px', fontSize: 12 }} value={c.groupId || ''}
+                onChange={e => void move(c, e.target.value || null)}>
+                <option value="">未分组</option>
+                {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+              <button className="btn" style={{ padding: '2px 7px' }} onClick={() => void rename(c)}>重命名</button>
+              <button className="btn" style={{ padding: '2px 7px' }} onClick={() => void exportJson(c)}>导出</button>
+              <button className="btn" style={{ padding: '2px 7px' }} onClick={() => void remove(c)}>删除</button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {!visible.length && (
+        <div style={{ textAlign: 'center', padding: 60 }} className="muted">
+          <div style={{ fontSize: 40 }}>◇</div>
+          <div style={{ margin: '12px 0' }}>还没有画布</div>
+          <button className="btn btn-primary" onClick={() => void create()}>新建画布</button>
+        </div>
+      )}
+    </div>
+  )
+}

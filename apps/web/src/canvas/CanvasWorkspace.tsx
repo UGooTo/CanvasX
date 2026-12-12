@@ -8,8 +8,8 @@ import '@xyflow/react/dist/style.css'
 import './canvas.css'
 import { api } from '../api/client'
 import {
-  HANDLE, parseRow, pickImages, renderTpl, topoOrder, upstream,
-  type AnyData, type FlowEdge, type FlowNode,
+  HANDLE, NODE_REGISTRY, parseRow, pickImages, pickText, renderTpl, topoOrder, upstream,
+  type AnyData, type CardData, type FlowEdge, type FlowNode, type JunctionData,
   type ImageData, type OutputData, type PromptData, type SkuData, type TextData,
 } from './graph'
 
@@ -153,6 +153,50 @@ function OutputNode({ id, data, selected }: NodeProps) {
   )
 }
 
+/* ── 通用卡片节点（生成/AI/数据/素材）──────────────────────── */
+function CardNode({ id, data, selected }: NodeProps) {
+  const d = data as unknown as CardData
+  const { update, runOne } = useContext(CanvasCtx)
+  const spec = NODE_REGISTRY.find(n => n.nodeType === d.nodeType)
+  const isGen = !!spec?.cap
+  const badge = d.state === 'running' ? <span className="cx-tag run">运行中</span>
+    : d.state === 'ok' ? <span className="cx-tag ok">完成</span>
+    : d.state === 'error' ? <span className="cx-tag err">失败</span> : null
+  return (
+    <NodeShell title={d.title || spec?.title || d.nodeType} kind="card" selected={selected} right={badge}>
+      {d.nodeType === 'sticky' && <textarea className="cx-ta nodrag" rows={4} value={d.prompt} onChange={e => update(id, { prompt: e.target.value })} placeholder="便签备注" />}
+      {d.nodeType === 'table' && <textarea className="cx-ta nodrag" rows={5} value={d.text} onChange={e => update(id, { text: e.target.value })} placeholder="逗号/换行分隔的表格数据" />}
+      {isGen && (
+        <>
+          <textarea className="cx-ta nodrag" rows={3} value={d.prompt} onChange={e => update(id, { prompt: e.target.value })} placeholder="提示词" />
+          <div className="cx-row">
+            <input className="cx-in nodrag" value={d.model} onChange={e => update(id, { model: e.target.value })} placeholder="模型" />
+            <input className="cx-in narrow nodrag" value={d.size} onChange={e => update(id, { size: e.target.value })} placeholder="尺寸" />
+          </div>
+          <button className="cx-run nodrag" onClick={() => runOne(id)} disabled={d.state === 'running'}>{d.state === 'running' ? '运行中…' : '运行'}</button>
+        </>
+      )}
+      {['image-asset', 'video-asset', 'audio-asset', 'file-asset'].includes(d.nodeType) && <div className="cx-hint">素材节点：后续接拖入/上传</div>}
+      {['image-compare', 'mosaic', 'color-restore'].includes(d.nodeType) && <div className="cx-hint">图片处理节点：后续接媒体链路</div>}
+      {!!d.images.length && <div className="cx-thumbs">{d.images.slice(0, 6).map((u, i) => <img key={i} src={u} alt="" />)}</div>}
+      {!!d.text && d.nodeType !== 'table' && <div className="cx-textout">{d.text}</div>}
+      {d.error && <div className="cx-err">{d.error.slice(0, 140)}</div>}
+      {(spec?.out === 'text' || spec?.cap === 'chat') && <Handle type="source" position={Position.Right} id={HANDLE.text} className="cx-handle" />}
+      {spec?.out?.startsWith('media') && <Handle type="source" position={Position.Right} id={HANDLE.images} className="cx-handle" />}
+    </NodeShell>
+  )
+}
+
+/* ── 转接点节点 ───────────────────────────────────────────── */
+function JunctionNode({ selected }: NodeProps) {
+  return (
+    <NodeShell title="转接" kind="junction" selected={selected}>
+      <Handle type="target" position={Position.Left} id={HANDLE.text} className="cx-handle" />
+      <Handle type="source" position={Position.Right} id={HANDLE.text} className="cx-handle" />
+    </NodeShell>
+  )
+}
+
 /* ── 分组节点 ─────────────────────────────────────────────── */
 function GroupNode({ data, selected }: NodeProps) {
   const d = data as unknown as { title?: string }
@@ -163,7 +207,7 @@ function GroupNode({ data, selected }: NodeProps) {
   )
 }
 
-const nodeTypes = { prompt: PromptNode, text: TextNoteNode, sku: SkuNode, image: ImageNode, output: OutputNode, group: GroupNode }
+const nodeTypes = { prompt: PromptNode, text: TextNoteNode, sku: SkuNode, image: ImageNode, output: OutputNode, group: GroupNode, card: CardNode, junction: JunctionNode }
 
 /* ── 默认图 ─────────────────────────────────────────────────── */
 function defaultGraph(): { nodes: FlowNode[]; edges: FlowEdge[] } {
@@ -196,6 +240,7 @@ function Workspace({ docId, title, onBack, onRename }: {
   const [modelErr, setModelErr] = useState('')
   const [banner, setBanner] = useState('')
   const [libOpen, setLibOpen] = useState(false)
+  const [nodeMenuOpen, setNodeMenuOpen] = useState(false)
   const [lib, setLib] = useState<{ id: string; title: string; prompt: string; promptRole?: string }[]>([])
   const [selIds, setSelIds] = useState<string[]>([])
   const hist = useRef<{ nodes: FlowNode[]; edges: FlowEdge[] }[]>([])
@@ -402,7 +447,31 @@ function Workspace({ docId, title, onBack, onRename }: {
     }))
   }, [setImageState, setNodes])
 
-  const runOne = useCallback((id: string) => { void runImageNode(id) }, [runImageNode])
+  const runCardNode = useCallback(async (id: string) => {
+    const node = nodesRef.current.find(n => n.id === id)
+    if (!node || node.data.kind !== 'card') return
+    const d = node.data as CardData
+    const spec = NODE_REGISTRY.find(n => n.nodeType === d.nodeType)
+    if (!spec?.cap) { update(id, { state: 'error', error: '该节点无需运行' }); return }
+    if (!d.model) { update(id, { state: 'error', error: '未选择模型：在右侧检查器里选模型' }); return }
+    update(id, { state: 'running', error: undefined, images: [], text: '' })
+    try {
+      const r = await api.post<{ ok: boolean; data: unknown; error?: string }>('/invoke', {
+        model: d.model, capability: spec.cap, prompt: d.prompt, params: { size: d.size, n: 1 },
+      })
+      if (!r.ok) { update(id, { state: 'error', error: r.error || '上游失败' }); return }
+      const imgs = pickImages(r.data)
+      if (imgs.length) update(id, { state: 'ok', images: imgs })
+      else update(id, { state: 'ok', text: pickText(r.data) || JSON.stringify(r.data).slice(0, 400) })
+    } catch (e) { update(id, { state: 'error', error: String((e as Error).message || e) }) }
+  }, [update])
+
+  const runOne = useCallback((id: string) => {
+    const n = nodesRef.current.find(x => x.id === id)
+    if (!n) return
+    if (n.data.kind === 'image') void runImageNode(id)
+    else if (n.data.kind === 'card') void runCardNode(id)
+  }, [runImageNode, runCardNode])
 
   const runAll = useCallback(async () => {
     if (running.current) return
@@ -422,7 +491,7 @@ function Workspace({ docId, title, onBack, onRename }: {
   const addNode = useCallback((kind: AnyData['kind']) => {
     const pos = screenToFlowPosition({ x: window.innerWidth / 2 - 60, y: window.innerHeight / 2 - 40 })
     const id = `n-${kind}-${Date.now().toString(36)}`
-    const base: Record<AnyData['kind'], AnyData> = {
+    const base: Record<string, AnyData> = {
       prompt: { kind: 'prompt', text: '' } as PromptData,
       text: { kind: 'text', text: '', title: '文本' } as TextData,
       sku: { kind: 'sku', rows: '', template: '{{product}}' } as SkuData,
@@ -431,6 +500,21 @@ function Workspace({ docId, title, onBack, onRename }: {
     }
     commit()
     setNodes(ns => [...ns, { id, type: kind, position: pos, data: base[kind] } as FlowNode])
+    setSelId(id)
+  }, [models, screenToFlowPosition, setNodes, commit])
+
+  const addSpecNode = useCallback((key: string) => {
+    const spec = NODE_REGISTRY.find(n => n.key === key)
+    if (!spec) return
+    const pos = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 - 40 })
+    const id = `n-${key}-${Date.now().toString(36)}`
+    commit()
+    if (spec.flowType === 'prompt') { setNodes(ns => [...ns, { id, type: 'prompt', position: pos, data: { kind: 'prompt', text: '' } as AnyData }]); setSelId(id); return }
+    if (spec.flowType === 'group') { setNodes(ns => [...ns, { id, type: 'group', position: pos, data: { title: '分组' } as unknown as AnyData, style: { width: spec.w, height: spec.h } }]); setSelId(id); return }
+    if (spec.flowType === 'sku') { setNodes(ns => [...ns, { id, type: 'sku', position: pos, data: { kind: 'sku', rows: '', template: '{{product}}' } as AnyData }]); setSelId(id); return }
+    if (spec.flowType === 'junction') { setNodes(ns => [...ns, { id, type: 'junction', position: pos, data: { kind: 'junction', title: '转接' } as AnyData, style: { width: spec.w, height: spec.h } }]); setSelId(id); return }
+    const cd: CardData = { kind: 'card', nodeType: spec.nodeType!, title: spec.title, prompt: '', model: models[0] || '', size: '1024x1024', count: 1, state: 'idle', images: [], text: '' }
+    setNodes(ns => [...ns, { id, type: 'card', position: pos, data: cd as AnyData, style: { width: spec.w } }])
     setSelId(id)
   }, [models, screenToFlowPosition, setNodes, commit])
 
@@ -502,10 +586,7 @@ function Workspace({ docId, title, onBack, onRename }: {
           <button className="btn btn-primary" onClick={() => void saveNow()}>保存</button>
         </div>
         <div className="cx-toolbar">
-          <button className="btn" onClick={() => addNode('prompt')}>+ 提示词</button>
-          <button className="btn" onClick={() => addNode('sku')}>+ SKU 循环</button>
-          <button className="btn" onClick={() => addNode('text')}>+ 文本</button>
-          <button className="btn" onClick={() => addNode('image')}>+ 生成图片</button>
+          <button className="btn btn-primary" onClick={() => setNodeMenuOpen(v => !v)}>＋ 添加节点</button>
           <button className="btn" onClick={() => addNode('output')}>+ 输出</button>
           <span className="cx-sep" />
           <button className="btn btn-primary" onClick={() => void runAll()}>▶ 运行全部</button>
@@ -524,6 +605,20 @@ function Workspace({ docId, title, onBack, onRename }: {
           </div>
         )}
 
+        {nodeMenuOpen && (
+          <div className="cx-menu" onMouseLeave={() => setNodeMenuOpen(false)}>
+            {(['素材', '生成', 'AI', '数据', '布局', '流程', '文本'] as const).map(cat => (
+              <div className="cx-menu-sec" key={cat}>
+                <div className="cx-menu-title">{cat}</div>
+                {NODE_REGISTRY.filter(n => n.cat === cat).map(n => (
+                  <button key={n.key} className="cx-menu-item" onClick={() => { addSpecNode(n.key); setNodeMenuOpen(false) }}>
+                    <b>{n.title}</b><small>{n.w}×{n.h}</small>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
         {libOpen && (
           <div className="cx-drawer">
             <div className="cx-drawer-head">提示词资产库</div>
@@ -612,6 +707,26 @@ function Workspace({ docId, title, onBack, onRename }: {
                 <button className="btn btn-primary" style={{ marginTop: 14, width: '100%' }}
                   onClick={() => runOne(selected.id)}>运行此节点</button>
                 {(selData as ImageData).error && <div className="cx-err" style={{ marginTop: 10 }}>{(selData as ImageData).error}</div>}
+              </>
+            )}
+            {selected && selData?.kind === 'card' && (
+              <>
+                <h3>{(selData as CardData).title} 节点</h3>
+                <label className="label">提示词</label>
+                <textarea className="textarea" rows={4} value={(selData as CardData).prompt}
+                  onChange={e => update(selected.id, { prompt: e.target.value })} />
+                <label className="label" style={{ marginTop: 12 }}>模型</label>
+                <select className="select" value={(selData as CardData).model}
+                  onChange={e => update(selected.id, { model: e.target.value })}>
+                  {!models.length && <option value="">（未加载，先配 Key）</option>}
+                  {models.map(m => <option key={m} value={m}>{m}</option>)}
+                </select>
+                <label className="label" style={{ marginTop: 12 }}>尺寸</label>
+                <input className="input" value={(selData as CardData).size}
+                  onChange={e => update(selected.id, { size: e.target.value })} />
+                <button className="btn btn-primary" style={{ marginTop: 14, width: '100%' }}
+                  onClick={() => runOne(selected.id)}>运行此节点</button>
+                {(selData as CardData).error && <div className="cx-err" style={{ marginTop: 10 }}>{(selData as CardData).error}</div>}
               </>
             )}
             {selected && selData?.kind === 'output' && (

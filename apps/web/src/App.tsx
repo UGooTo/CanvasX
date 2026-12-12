@@ -117,7 +117,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className={`content ${page === 'canvas' && !showSettings ? 'content-flush' : ''}`}>
+        <main className="content">
           {ready === 'fail' && (
             <div className="alert err">
               {t('not_ready')}：{bootErr}

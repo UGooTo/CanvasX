@@ -96,11 +96,13 @@ export default function CanvasListPage() {
 
   if (open) {
     return (
-      <CanvasWorkspace
-        docId={open.id} title={open.title}
-        onBack={() => { setOpen(null); void load() }}
-        onRename={t => { open.title = t; void api.post(`/canvases/${open.id}/rename`, { title: t }).catch(() => {}) }}
-      />
+      <div className="canvas-editor-host">
+        <CanvasWorkspace
+          docId={open.id} title={open.title}
+          onBack={() => { setOpen(null); void load() }}
+          onRename={t => { open.title = t; void api.post(`/canvases/${open.id}/rename`, { title: t }).catch(() => {}) }}
+        />
+      </div>
     )
   }
 

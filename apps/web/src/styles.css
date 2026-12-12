@@ -188,3 +188,4 @@ h1.big { font-size: 24px; font-weight: 700; }
 .gchip-mini { border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; width: 18px; height: 18px; font-size: 11px; border-radius: 5px; line-height: 1; }
 .card-preview { aspect-ratio: 4/3; background: var(--panel-2); border-radius: 8px; display: grid; place-items: center; }
 .card-preview-empty { font-size: 30px; color: var(--muted); }
+.canvas-editor-host { margin: -22px -26px -40px; height: calc(100vh - 58px); display: flex; flex-direction: column; }

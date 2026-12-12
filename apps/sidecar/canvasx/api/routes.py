@@ -675,6 +675,128 @@ async def import_online_asset(asset_id: str, request: Request,
     return {"ok": True, "count": len(items)}
 
 
+# ── 生成资产：生图模型绑定 → 调网关 → 结果落本地素材库 ──────
+def _find_urls(v, depth=0):
+    out = []
+    if depth > 4 or v is None:
+        return out
+    if isinstance(v, str):
+        if v.startswith("http"):
+            out.append(v)
+    elif isinstance(v, list):
+        for x in v:
+            out += _find_urls(x, depth + 1)
+    elif isinstance(v, dict):
+        for k in ("url", "image_url"):
+            if k in v:
+                out += _find_urls(v[k], depth + 1)
+        for x in v.values():
+            out += _find_urls(x, depth + 1)
+    return out
+
+
+class GenAssetIn(BaseModel):
+    prompt: str
+    size: str = "1024x1024"
+
+
+@router.post("/generate-asset")
+async def generate_asset(body: GenAssetIn, request: Request, user: UserCtx = Depends(current_user)):
+    st = state(request)
+    if not st.ctx().api_key:
+        raise HTTPException(503, "未配置算力凭据：请先在设置里填写 API Key")
+    model = _bindings().get("image") or ""
+    if not model:
+        try:
+            gw = UnifiedGateway(st.s)
+            rows = await gw.list_models(st.ctx(), refresh=False)
+            cand = [r["model_id"] for r in rows if r.get("capability") == "image_sync"]
+            model = cand[0] if cand else ""
+        except Exception:
+            model = ""
+    if not model:
+        raise HTTPException(503, "未选择生图模型：请先在 API 设置里绑定生图模型")
+
+    gw = UnifiedGateway(st.s)
+    res = await gw.invoke(
+        GatewayRequest(capability=Capability.IMAGE_SYNC, model=model, prompt=body.prompt,
+                       params={"size": body.size, "n": 1}), st.ctx())
+    if not res.ok:
+        raise HTTPException(502, res.error or "生成失败")
+
+    urls = _find_urls(res.data)
+    if not urls:
+        raise HTTPException(502, "生成返回里没有图片地址")
+
+    async with httpx.AsyncClient(timeout=90, follow_redirects=True) as client:
+        r = await client.get(urls[0])
+        if r.status_code != 200:
+            raise HTTPException(502, f"下载生成图失败 HTTP {r.status_code}")
+        raw = r.content
+
+    aid = new_id("ast-")
+    out_dir = st.s.asset_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / (aid + ".png")
+    path.write_bytes(raw)
+    with db() as c:
+        c.execute("INSERT INTO assets(id,kind,path,meta,created_at) VALUES(?,?,?,?,?)",
+                  (aid, "result", str(path), json.dumps({"name": "生成资产", "mime": "image/png"},
+                    ensure_ascii=False), now()))
+    record_usage(user_sub=user.sub, task_id=None, item_id=None, model=model,
+                 cap=Capability.IMAGE_SYNC, u=res.usage, mode=st.mode)
+    return {"asset": {"id": aid, "kind": "result", "path": str(path),
+                      "meta": '{"name":"生成资产"}', "created_at": now()}}
+
+
+# ── 画布文档（version 乐观锁）──────────────────────────────
+def _canvas_file(s: Settings):
+    return s.data_dir / "canvas.json"
+
+
+@router.get("/canvas")
+async def get_canvas(request: Request):
+    s = get_settings()
+    f = _canvas_file(s)
+    if not f.exists():
+        return {"id": "default", "version": 0,
+                "viewport": {"x": 0, "y": 0, "scale": 1}, "nodes": [], "edges": []}
+    try:
+        doc = json.loads(f.read_text(encoding="utf-8"))
+    except Exception:
+        doc = {"id": "default", "version": 0, "viewport": {"x": 0, "y": 0, "scale": 1},
+               "nodes": [], "edges": []}
+    doc.setdefault("version", 0)
+    return doc
+
+
+class CanvasIn(BaseModel):
+    version: int = 0
+    nodes: list[dict] = Field(default_factory=list)
+    edges: list[dict] = Field(default_factory=list)
+    viewport: dict = Field(default_factory=dict)
+
+
+@router.put("/canvas")
+async def save_canvas(body: CanvasIn, request: Request, user: UserCtx = Depends(current_user)):
+    s = get_settings()
+    f = _canvas_file(s)
+    cur = {"version": 0}
+    if f.exists():
+        try:
+            cur = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            cur = {"version": 0}
+    if body.version != cur.get("version", 0):
+        raise HTTPException(409, f"画布版本冲突：本地 {body.version} / 服务端 {cur.get('version', 0)}，请刷新")
+    doc = {"id": "default", "version": cur.get("version", 0) + 1,
+           "viewport": body.viewport or {"x": 0, "y": 0, "scale": 1},
+           "nodes": body.nodes, "edges": body.edges}
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    return doc
+
+
 # ── 资产库（提示词 / 工作流等文档类资产，dx-canvas-asset-library/v1）──
 def _lib_file(s: Settings):
     return s.data_dir / "asset-library.json"

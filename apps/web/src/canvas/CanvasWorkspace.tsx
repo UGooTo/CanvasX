@@ -155,7 +155,17 @@ function OutputNode({ id, data, selected }: NodeProps) {
   )
 }
 
-const nodeTypes = { prompt: PromptNode, text: TextNoteNode, sku: SkuNode, image: ImageNode, output: OutputNode }
+/* ── 分组节点 ─────────────────────────────────────────────── */
+function GroupNode({ data, selected }: NodeProps) {
+  const d = data as unknown as { title?: string }
+  return (
+    <div className={`cx-group ${selected ? 'sel' : ''}`}>
+      <div className="cx-group-head">{d.title || '分组'}</div>
+    </div>
+  )
+}
+
+const nodeTypes = { prompt: PromptNode, text: TextNoteNode, sku: SkuNode, image: ImageNode, output: OutputNode, group: GroupNode }
 
 /* ── 默认图 ─────────────────────────────────────────────────── */
 function defaultGraph(): { nodes: FlowNode[]; edges: FlowEdge[] } {
@@ -176,21 +186,10 @@ function defaultGraph(): { nodes: FlowNode[]; edges: FlowEdge[] } {
   return { nodes, edges }
 }
 
-function loadGraph(): { nodes: FlowNode[]; edges: FlowEdge[] } {
-  try {
-    const raw = localStorage.getItem(STORE)
-    if (!raw) return defaultGraph()
-    const g = JSON.parse(raw) as GraphFile
-    if (!Array.isArray(g.nodes) || !g.nodes.length) return defaultGraph()
-    return { nodes: g.nodes, edges: g.edges || [] }
-  } catch { return defaultGraph() }
-}
-
 /* ── 画布主体 ───────────────────────────────────────────────── */
 function Workspace() {
-  const initial = useMemo(loadGraph, [])
-  const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initial.nodes)
-  const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>(initial.edges)
+  const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([])
+  const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>([])
   const [selId, setSelId] = useState('')
   const [models, setModels] = useState<string[]>([])
   const [sizes, setSizes] = useState<string[]>(['1024x1024'])
@@ -198,6 +197,10 @@ function Workspace() {
   const [banner, setBanner] = useState('')
   const [libOpen, setLibOpen] = useState(false)
   const [lib, setLib] = useState<{ id: string; title: string; prompt: string; promptRole?: string }[]>([])
+  const [selIds, setSelIds] = useState<string[]>([])
+  const hist = useRef<{ nodes: FlowNode[]; edges: FlowEdge[] }[]>([])
+  const histIdx = useRef(-1)
+  const lastCommit = useRef(0)
   const { screenToFlowPosition, fitView } = useReactFlow()
   const running = useRef(false)
   const nodesRef = useRef(nodes)
@@ -205,13 +208,51 @@ function Workspace() {
   const edgesRef = useRef(edges)
   edgesRef.current = edges
 
-  /* 持久化 */
+  /* 持久化：后端 /api/canvas（version 乐观锁）。初次加载后每 400ms 防抖保存。 */
+  const versionRef = useRef(0)
+  const loadedRef = useRef(false)
+
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      try { localStorage.setItem(STORE, JSON.stringify({ version: 1, nodes, edges })) } catch { /* 配额忽略 */ }
-    }, 300)
+    const load = async () => {
+      try {
+        const d = await api.get<{ version: number; nodes: FlowNode[]; edges: FlowEdge[] }>('/canvas')
+        if (d.nodes && d.nodes.length) {
+          setNodes(d.nodes); setEdges(d.edges)
+        } else {
+          // 迁移旧的 localStorage，否则用默认图
+          const raw = localStorage.getItem(STORE)
+          if (raw) {
+            try { const g = JSON.parse(raw) as GraphFile; if (g.nodes?.length) { setNodes(g.nodes); setEdges(g.edges || []); return } } catch { /* ignore */ }
+          }
+          const dg = defaultGraph(); setNodes(dg.nodes); setEdges(dg.edges)
+        }
+        versionRef.current = d.version || 0
+      } catch {
+        const dg = defaultGraph(); setNodes(dg.nodes); setEdges(dg.edges)
+      } finally { loadedRef.current = true }
+    }
+    void load()
+  }, [setNodes, setEdges])
+
+  useEffect(() => {
+    if (!loadedRef.current) return
+    const t = window.setTimeout(async () => {
+      try {
+        const d = await api.put<{ version: number }>('/canvas', { version: versionRef.current, nodes, edges, viewport: {} })
+        versionRef.current = d.version
+      } catch (e) {
+        const m = String((e as Error).message || e)
+        if (m.includes('冲突')) {
+          try {
+            const d = await api.get<{ version: number; nodes: FlowNode[]; edges: FlowEdge[] }>('/canvas')
+            setNodes(d.nodes); setEdges(d.edges); versionRef.current = d.version || 0
+            setBanner('画布已在别处更新，已刷新为最新版本')
+          } catch { /* ignore */ }
+        }
+      }
+    }, 400)
     return () => window.clearTimeout(t)
-  }, [nodes, edges])
+  }, [nodes, edges, setNodes, setEdges])
 
   /* 模型 + 规格 */
   useEffect(() => {
@@ -240,6 +281,67 @@ function Workspace() {
       .then(r => setLib((r.items || []).filter(i => i.kind === 'prompt' || i.kind === 'workflow')))
       .catch(() => setLib([]))
   }, [])
+
+  /* 撤销/重做：快照栈深度 100，连续操作 300ms 内合并为一条 */
+  const applySnap = useCallback((snap: { nodes: FlowNode[]; edges: FlowEdge[] }) => {
+    setNodes(snap.nodes); setEdges(snap.edges)
+  }, [setNodes, setEdges])
+
+  const commit = useCallback((merge = false) => {
+    const snap = { nodes: nodesRef.current, edges: edgesRef.current }
+    const now = Date.now()
+    if (merge && histIdx.current >= 0 && now - lastCommit.current < 300) {
+      hist.current[histIdx.current] = snap
+    } else {
+      hist.current = hist.current.slice(0, histIdx.current + 1)
+      hist.current.push(snap)
+      if (hist.current.length > 100) hist.current.shift()
+      histIdx.current = hist.current.length - 1
+    }
+    lastCommit.current = now
+  }, [])
+
+  const undo = useCallback(() => {
+    if (histIdx.current <= 0) return
+    histIdx.current -= 1
+    applySnap(hist.current[histIdx.current])
+  }, [applySnap])
+
+  const redo = useCallback(() => {
+    if (histIdx.current >= hist.current.length - 1) return
+    histIdx.current += 1
+    applySnap(hist.current[histIdx.current])
+  }, [applySnap])
+
+  const groupSelected = useCallback(() => {
+    const ids = selIds.filter(id => {
+      const n = nodesRef.current.find(x => x.id === id)
+      return n && n.type !== 'group'
+    })
+    if (ids.length < 2) { setBanner('选中至少 2 个节点才能分组（Ctrl+G）'); return }
+    const ns = nodesRef.current.filter(n => ids.includes(n.id))
+    const minX = Math.min(...ns.map(n => n.position.x))
+    const minY = Math.min(...ns.map(n => n.position.y))
+    const maxX = Math.max(...ns.map(n => n.position.x + (n.measured?.width || 240)))
+    const maxY = Math.max(...ns.map(n => n.position.y + (n.measured?.height || 120)))
+    const gx = minX - 24, gy = minY - 40
+    const gid = `g-${Date.now().toString(36)}`
+    commit()
+    setNodes(prev => {
+      const moved = prev.filter(n => ids.includes(n.id)).map(n => ({
+        ...n, parentId: gid, position: { x: n.position.x - gx, y: n.position.y - gy }, extent: 'parent' as const,
+      }))
+      const gnode: FlowNode = {
+        id: gid, type: 'group', position: { x: gx, y: gy }, data: { title: '分组' } as unknown as AnyData,
+        style: { width: maxX - minX + 48, height: maxY - minY + 80 }, selectable: true,
+      }
+      return [...prev.filter(n => !ids.includes(n.id)), gnode, ...moved]
+    })
+    setSelId(gid)
+  }, [selIds, commit, setNodes])
+
+  /* 端口类型匹配表：只允许同类型互连 */
+  const PORT_OK: Record<string, string[]> = { text: ['text'], items: ['items'], images: ['images'] }
 
   const update = useCallback((id: string, patch: Record<string, unknown>) => {
     setNodes(ns => ns.map(n => n.id === id ? { ...n, data: { ...n.data, ...patch } as AnyData } : n))
@@ -332,16 +434,25 @@ function Workspace() {
       image: { kind: 'image', model: models[0] || '', size: '1024x1024', count: 1, text: '', state: 'idle', images: [] } as ImageData,
       output: { kind: 'output', images: [], title: '画布导出' } as OutputData,
     }
+    commit()
     setNodes(ns => [...ns, { id, type: kind, position: pos, data: base[kind] } as FlowNode])
     setSelId(id)
-  }, [models, screenToFlowPosition, setNodes])
+  }, [models, screenToFlowPosition, setNodes, commit])
 
   const delSelected = useCallback(() => {
     if (!selId) return
-    setNodes(ns => ns.filter(n => n.id !== selId))
+    commit()
+    const target = nodesRef.current.find(n => n.id === selId)
+    if (target?.type === 'group') {
+      const gpos = target.position
+      setNodes(prev => prev.filter(n => n.id !== selId).map(n =>
+        n.parentId === selId ? { ...n, parentId: undefined, position: { x: n.position.x + gpos.x, y: n.position.y + gpos.y } } : n))
+    } else {
+      setNodes(ns => ns.filter(n => n.id !== selId))
+    }
     setEdges(es => es.filter(e => e.source !== selId && e.target !== selId))
     setSelId('')
-  }, [selId, setEdges, setNodes])
+  }, [selId, commit, setEdges, setNodes])
 
   const exportJson = useCallback(() => {
     const blob = new Blob([JSON.stringify({ version: 1, nodes, edges }, null, 2)], { type: 'application/json' })
@@ -353,8 +464,26 @@ function Workspace() {
   }, [nodes, edges])
 
   const onConnect = useCallback((c: Connection) => {
+    const ok = (PORT_OK[c.sourceHandle || ''] || []).includes(c.targetHandle || '')
+    if (!ok) { setBanner('端口类型不匹配，无法连接'); return }
+    commit()
     setEdges(es => addEdge({ ...c, id: `e-${Date.now().toString(36)}` }, es))
-  }, [setEdges])
+  }, [setEdges, commit])
+
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.isContentEditable)) return
+      const k = e.key.toLowerCase()
+      if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
+      else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo() }
+      else if ((e.ctrlKey || e.metaKey) && k === 'g') { e.preventDefault(); groupSelected() }
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [undo, redo, groupSelected])
+
+  const onNodeDragStop = useCallback(() => commit(true), [commit])
 
   const selected = nodes.find(n => n.id === selId)
   const selData = selected?.data
@@ -413,6 +542,9 @@ function Workspace() {
               onConnect={onConnect}
               onNodeClick={(_e, n) => setSelId(n.id)}
               onPaneClick={() => setSelId('')}
+              onSelectionChange={({ nodes: sel }) => setSelIds(sel.map(n => n.id))}
+              onNodeDragStop={onNodeDragStop}
+              deleteKeyCode={['Delete', 'Backspace']}
               fitView
               minZoom={0.2}
               maxZoom={2.5}

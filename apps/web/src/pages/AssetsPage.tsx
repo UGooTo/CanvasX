@@ -47,6 +47,10 @@ function MineLibrary() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [editing, setEditing] = useState<LibItem | null>(null)
+  const [genOpen, setGenOpen] = useState(false)
+  const [genPrompt, setGenPrompt] = useState('')
+  const [genSize, setGenSize] = useState('1024x1024')
+  const [genBusy, setGenBusy] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
@@ -106,6 +110,18 @@ function MineLibrary() {
     } catch (e) { setMsg(String((e as Error).message || e)) }
   }
 
+  const genAsset = async () => {
+    if (!genPrompt.trim()) { setMsg('请先输入生成提示词'); return }
+    setGenBusy(true); setMsg('生成中…')
+    try {
+      const r = await api.post<{ asset: { id: string } }>('/generate-asset', { prompt: genPrompt, size: genSize })
+      const it: LibItem = { id: `img-${Date.now().toString(36)}`, kind: 'image', title: '生成资产', media: { assetId: r.asset.id }, source: 'app' }
+      await save([it, ...doc.items])
+      setMsg('已生成并入库'); setGenOpen(false); setGenPrompt('')
+    } catch (e) { setMsg(String((e as Error).message || e)) }
+    finally { setGenBusy(false) }
+  }
+
   const saveEdit = async () => {
     if (!editing) return
     await save(doc.items.map(i => i.id === editing.id ? editing : i))
@@ -122,6 +138,7 @@ function MineLibrary() {
         </div>
         <div className="row tight">
           <input className="input" style={{ width: 180 }} placeholder="搜索名称、标签…" value={q} onChange={e => setQ(e.target.value)} />
+          <button className="btn" onClick={() => setGenOpen(true)}>✦ 生成资产</button>
           <button className="btn btn-primary" onClick={() => fileRef.current?.click()}>⬆ 上传素材</button>
           <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }}
             onChange={e => { const f = e.target.files?.[0]; if (f) void onPick(f); e.target.value = '' }} />
@@ -162,6 +179,24 @@ function MineLibrary() {
       </div>
       {!visible.length && <div className="muted small" style={{ padding: 40, textAlign: 'center' }}>
         还没有{kind === 'all' ? '' : KINDS.find(k => k.key === kind)?.label}资产，点右上角「新建」或「上传素材」添加。</div>}
+
+      {genOpen && (
+        <div className="modal-mask" onClick={() => setGenOpen(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <h3>生成资产</h3>
+            <label className="label">提示词</label>
+            <textarea className="textarea" rows={5} value={genPrompt} onChange={e => setGenPrompt(e.target.value)} placeholder="描述要生成的图片…" />
+            <label className="label" style={{ marginTop: 12 }}>尺寸</label>
+            <select className="select" value={genSize} onChange={e => setGenSize(e.target.value)}>
+              {['1024x1024', '1340x1785', '800x800', '750x2000'].map(sz => <option key={sz} value={sz}>{sz}</option>)}
+            </select>
+            <div className="row tight" style={{ marginTop: 14, justifyContent: 'flex-end' }}>
+              <button className="btn" onClick={() => setGenOpen(false)}>取消</button>
+              <button className="btn btn-primary" disabled={genBusy} onClick={() => void genAsset()}>{genBusy ? '生成中…' : '生成并入库'}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {editing && (
         <div className="modal-mask" onClick={() => setEditing(null)}>
@@ -250,17 +285,13 @@ function OnlineLibrary() {
         <div>
           <div className="eyebrow">ONLINE COLLECTION</div>
           <h1 className="big">在线资产库</h1>
-          <div className="muted small">浏览角色、服装与姿势参考（仅元数据，不下载图片）。</div>
+          <div className="muted small">浏览角色、服装与姿势参考（元数据模式，版权归原作者，只展示索引与原站链接，不批量下载图片）。</div>
         </div>
         <div className="row tight">
           <button className="btn" onClick={() => void shell.open(meta?.source || 'https://github.com/anhao/ai-pose-gallery-zh')}>图片素材来源</button>
           <button className="btn" onClick={() => { setOffset(0); void fetchPage(true) }}>刷新目录</button>
         </div>
       </div>
-
-      {meta?.metadataOnly && (
-        <div className="note" style={{ marginBottom: 12 }}>元数据模式：图片版权归原作者，本应用只展示索引与原站链接，不批量下载图片。</div>
-      )}
 
       <div className="kind-tabs">
         {ONLINE_KINDS.map(k => (
@@ -276,7 +307,7 @@ function OnlineLibrary() {
       <div className="asset-grid">
         {assets.map(a => (
           <div className="asset-card" key={a.id}>
-            {a.thumbUrl && <img src={a.thumbUrl} alt="" loading="lazy" className="card-media"
+            {a.thumbUrl && <img src={a.thumbUrl} alt="" loading="lazy" className="card-media online-thumb"
               onClick={() => setPreview(a.imageUrl || a.thumbUrl || '')}
               onError={e => (e.currentTarget.style.display = 'none')} />}
             <div className="card-top"><span className="badge">{a.kind}</span><span className="badge">{a.category}</span>{favSet.has(a.id) && <span className="badge ok">已收藏</span>}</div>
@@ -299,6 +330,27 @@ function OnlineLibrary() {
           </button>
         </div>
       )}
+
+      <section className="card">
+        <h2>电商素材源 <span className="tag">外部免费图库 · 各自遵守许可</span></h2>
+        <p className="muted small">以下为可商用的开源/免费电商图库，点击直达原站，图片不上传、不打包。</p>
+        <div className="grid three" style={{ marginTop: 12 }}>
+          {[
+            { n: 'Unsplash', u: 'https://unsplash.com/', d: '通用免费图库，Unsplash License' },
+            { n: 'Pexels', u: 'https://www.pexels.com/', d: '免费图片与视频，Pexels License' },
+            { n: 'Burst（Shopify）', u: 'https://burst.shopify.com/', d: '电商向免费图库' },
+            { n: 'Pixabay', u: 'https://pixabay.com/', d: '免费图片/插画/矢量' },
+            { n: 'Kaboompics', u: 'https://kaboompics.com/', d: '免费生活方式与产品图' },
+            { n: 'Foodiesfeed', u: 'https://www.foodiesfeed.com/', d: '免费美食摄影' },
+          ].map(x => (
+            <a className="tile" key={x.n} href={x.u} target="_blank" rel="noreferrer"
+              style={{ textDecoration: 'none', color: 'var(--text)' }}>
+              <b>{x.n}</b>
+              <div className="muted small" style={{ marginTop: 4 }}>{x.d}</div>
+            </a>
+          ))}
+        </div>
+      </section>
     </>
   )
 }

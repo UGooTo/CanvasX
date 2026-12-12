@@ -96,10 +96,10 @@ export default function App() {
             ⚙ {t('settings')}
           </button>
           <div className="foot-links">
-            <span>CanvasX © 2026 鱼骨智能</span>
             <a href="https://www.ugooto.cn/" target="_blank" rel="noreferrer">访问官网</a>
             <a href="https://api.ugooto-ai.com" target="_blank" rel="noreferrer">官方算力池</a>
             <a href="https://github.com/UGooTo" target="_blank" rel="noreferrer">Github开源总站</a>
+            <span className="foot-copy">CanvasX © 2026 鱼骨智能</span>
           </div>
         </div>
       </aside>

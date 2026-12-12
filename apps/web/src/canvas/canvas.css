@@ -61,3 +61,8 @@
 .cx-lib-item { display: block; width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; color: var(--text); }
 .cx-lib-item:hover { border-color: var(--accent); }
 .cx-lib-item small { display: block; color: var(--muted); font-size: 10px; }
+
+/* 分组节点 */
+.cx-group { width: 100%; height: 100%; border: 1px dashed var(--line); border-radius: 12px; background: rgba(91,140,255,.05); }
+.cx-group.sel { border-color: var(--accent); background: rgba(91,140,255,.1); }
+.cx-group-head { padding: 5px 10px; font-size: 12px; color: var(--muted); pointer-events: none; }

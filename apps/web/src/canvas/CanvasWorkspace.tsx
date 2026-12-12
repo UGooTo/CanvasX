@@ -23,6 +23,12 @@ const CanvasCtx = createContext<Ctx>({ update: () => {}, runOne: () => {}, flip:
 
 const MODELS_CACHE = 'canvasx.models.image'
 
+/* React Flow 会把 defaultEdgeOptions 加入 props 同步依赖列表（fieldsToTrack），
+   每次渲染都新建对象会让 StoreUpdater 无限 setState → React #185。
+   必须模块级常量保持引用稳定。 */
+const DEFAULT_EDGE_OPTIONS = { animated: false } as const
+const PRO_OPTIONS = { hideAttribution: true } as const
+
 function NodeShell({ title, kind, selected, children, right }: {
   title: string; kind: string; selected?: boolean; children: React.ReactNode; right?: React.ReactNode
 }) {
@@ -998,8 +1004,8 @@ function Workspace({ docId, title, onBack, onRename }: {
               deleteKeyCode={['Delete', 'Backspace']}
               minZoom={0.2}
               maxZoom={2.5}
-              proOptions={{ hideAttribution: true }}
-              defaultEdgeOptions={{ animated: false }}
+              proOptions={PRO_OPTIONS}
+              defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
             >
               <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="#243044" />
               <Controls showInteractive={false} />

@@ -876,6 +876,30 @@ class RenameIn(BaseModel):
     title: str
 
 
+class ImportIn(BaseModel):
+    title: str = "导入画布"
+    nodes: list[dict] = Field(default_factory=list)
+    edges: list[dict] = Field(default_factory=list)
+    viewport: dict = Field(default_factory=dict)
+
+
+@router.post("/canvases/import")
+async def canvas_import(body: ImportIn, user: UserCtx = Depends(current_user)):
+    s = get_settings()
+    idx = _load_idx(s)
+    cid = new_id("cv-")
+    t = int(time.time() * 1000)
+    meta = {"id": cid, "title": (body.title or "").strip() or "导入画布", "groupId": None,
+            "createdAt": t, "updatedAt": t, "cardCount": len(body.nodes), "bytes": 0}
+    idx.setdefault("canvases", []).append(meta)
+    _doc_file(s, cid).write_text(json.dumps(
+        {"id": cid, "title": meta["title"], "version": 0,
+         "viewport": body.viewport or {"x": 0, "y": 0, "scale": 1},
+         "nodes": body.nodes, "edges": body.edges}, ensure_ascii=False), encoding="utf-8")
+    _save_idx(s, idx)
+    return meta
+
+
 @router.post("/canvases/{cid}/rename")
 async def canvas_rename(cid: str, body: RenameIn, user: UserCtx = Depends(current_user)):
     s = get_settings()

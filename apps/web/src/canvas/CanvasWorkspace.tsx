@@ -6,6 +6,8 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import './canvas.css'
+import { invoke } from '@tauri-apps/api/core'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { toPng } from 'html-to-image'
 import { api } from '../api/client'
 import {
@@ -304,10 +306,13 @@ function Workspace({ docId, title, onBack, onRename }: {
         versionRef.current = d.version || 0
       } catch {
         const dg = defaultGraph(); setNodes(dg.nodes); setEdges(dg.edges)
-      } finally { loadedRef.current = true }
+      } finally {
+        loadedRef.current = true
+        setTimeout(() => { try { void fitView({ padding: 0.2 }) } catch { /* ignore */ } }, 80)
+      }
     }
     void load()
-  }, [setNodes, setEdges])
+  }, [setNodes, setEdges, fitView])
 
   useEffect(() => {
     if (!loadedRef.current) return
@@ -349,6 +354,28 @@ function Workspace({ docId, title, onBack, onRename }: {
       })
       .catch(() => { /* 用默认 */ })
   }, [setNodes])
+
+  /* OS 拖文件到画布：读文件 → 上传 → 建 image-asset 节点 */
+  useEffect(() => {
+    let un: (() => void) | undefined
+    getCurrentWebview().onDragDropEvent(async (event) => {
+      if (event.payload.type !== 'drop') return
+      const paths = event.payload.paths
+      if (!paths?.length) return
+      try {
+        const fd = await invoke<{ base64: string; mime: string; name: string }>('cx_read_file', { path: paths[0] })
+        const up = await api.post<{ asset: { id: string } }>('/assets', { name: fd.name, data_base64: fd.base64, mime: fd.mime })
+        const pos = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 - 40 })
+        const id = `n-image-asset-${Date.now().toString(36)}`
+        setNodes(ns => [...ns, { id, type: 'card', position: pos,
+          data: { kind: 'card', nodeType: fd.mime.startsWith('image') ? 'image-asset' : fd.mime.startsWith('video') ? 'video-asset' : fd.mime.startsWith('audio') ? 'audio-asset' : 'file-asset',
+            title: fd.name, prompt: '', model: '', size: '', count: 1, state: 'idle', images: [], text: '', history: [], idx: 0,
+            assetId: up.asset.id, mime: fd.mime } as AnyData, style: { width: 500 } }])
+        setBanner(`已拖入 ${fd.name}`)
+      } catch (e) { setBanner(`拖入失败：${(e as Error).message || e}`) }
+    }).then(fn => { un = fn })
+    return () => { un?.() }
+  }, [screenToFlowPosition, setNodes])
 
   /* 资产库（提示词预设，dx-canvas-asset-library/v1） */
   useEffect(() => {

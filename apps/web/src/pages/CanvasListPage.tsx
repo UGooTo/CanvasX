@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import CanvasWorkspace from '../canvas/CanvasWorkspace'
 
@@ -28,6 +28,7 @@ export default function CanvasListPage() {
   const [busy, setBusy] = useState(false)
   const [showTrash, setShowTrash] = useState(false)
   const [trash, setTrash] = useState<CanvasMeta[]>([])
+  const importRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     const r = await api.get<{ canvases: CanvasMeta[]; groups: Group[] }>(`/canvases?sort=${sort}`)
@@ -102,13 +103,28 @@ export default function CanvasListPage() {
   }
 
   const exportJson = async (c: CanvasMeta) => {
-    const d = await api.get<{ nodes: unknown[]; edges: unknown[] }>(`/canvas/${c.id}`)
-    const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' })
+    const d = await api.get<{ viewport?: unknown; nodes: unknown[]; edges: unknown[] }>(`/canvas/${c.id}`)
+    const doc = {
+      format: 'canvasx-canvas/v1', title: c.title,
+      viewport: d.viewport || { x: 0, y: 0, scale: 1 },
+      nodes: d.nodes || [], edges: d.edges || [], exportedAt: Date.now(),
+    }
+    const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `${c.title || 'canvasx'}.json`
+    a.download = `${c.title || 'canvasx'}.canvasx.json`
     a.click()
     URL.revokeObjectURL(a.href)
+  }
+
+  const importCanvas = async (f: File) => {
+    let doc: { format?: string; title?: string; nodes?: unknown[]; edges?: unknown[]; viewport?: unknown }
+    try { doc = JSON.parse(await f.text()) } catch { window.alert('不是合法的 JSON 文件'); return }
+    if (doc.format !== 'canvasx-canvas/v1' && !Array.isArray(doc.nodes)) { window.alert('格式不支持：请导入由本应用导出的 .canvasx.json 文件'); return }
+    await api.post('/canvases/import', {
+      title: doc.title || f.name.replace(/\.json$/i, ''), nodes: doc.nodes || [], edges: doc.edges || [], viewport: doc.viewport || {},
+    })
+    await load()
   }
 
   const visible = filter === 'all' ? canvases : canvases.filter(c => c.groupId === filter)
@@ -140,7 +156,7 @@ export default function CanvasListPage() {
 
   if (open) {
     return (
-      <div className="canvas-editor-host">
+      <div className="canvas-editor-full">
         <CanvasWorkspace
           docId={open.id} title={open.title}
           onBack={() => { setOpen(null); void load() }}
@@ -161,6 +177,9 @@ export default function CanvasListPage() {
         <div className="row tight">
           <button className="btn" onClick={() => { setShowTrash(false); void load() }}>{showTrash ? '返回画布' : '全部画布'}</button>
           <button className="btn" onClick={() => { setShowTrash(true); void loadTrash() }}>回收站</button>
+          <button className="btn" onClick={() => importRef.current?.click()}>导入画布</button>
+          <input ref={importRef} type="file" accept=".json" style={{ display: 'none' }}
+            onChange={e => { const f = e.target.files?.[0]; if (f) void importCanvas(f); e.target.value = '' }} />
           <button className="btn btn-primary" disabled={busy} onClick={() => void create()}>＋ 新建画布</button>
         </div>
       </div>
@@ -190,14 +209,16 @@ export default function CanvasListPage() {
             <div className="card-title">{c.title}</div>
             <div className="muted small">{c.cardCount} 个节点 · {rel(c.updatedAt)}</div>
             <div className="card-foot" onClick={e => e.stopPropagation()}>
-              <select className="select" style={{ padding: '3px 6px', fontSize: 12 }} value={c.groupId || ''}
+              <select className="select" style={{ flex: 1, minWidth: 0, padding: '4px 8px', fontSize: 12 }} value={c.groupId || ''}
                 onChange={e => void move(c, e.target.value || null)}>
                 <option value="">未分组</option>
                 {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
               </select>
-              <button className="btn" style={{ padding: '2px 7px' }} onClick={() => void rename(c)}>重命名</button>
-              <button className="btn" style={{ padding: '2px 7px' }} onClick={() => void exportJson(c)}>导出</button>
-              <button className="btn" style={{ padding: '2px 7px' }} onClick={() => void remove(c)}>删除</button>
+            </div>
+            <div className="card-actions" onClick={e => e.stopPropagation()}>
+              <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void rename(c)}>重命名</button>
+              <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void exportJson(c)}>导出</button>
+              <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void remove(c)}>删除</button>
             </div>
           </div>
         ))}

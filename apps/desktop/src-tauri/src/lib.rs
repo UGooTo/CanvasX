@@ -218,6 +218,44 @@ fn cx_opened() -> bool {
     PORT.load(Ordering::SeqCst) != 0
 }
 
+fn b64encode(data: &[u8]) -> String {
+    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+#[derive(serde::Serialize)]
+struct FileData {
+    base64: String,
+    mime: String,
+    name: String,
+}
+
+#[tauri::command]
+fn cx_read_file(path: String) -> Result<FileData, String> {
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    let name = std::path::Path::new(&path)
+        .file_name().and_then(|n| n.to_str()).unwrap_or("file").to_string();
+    let ext = std::path::Path::new(&path).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let mime = match ext.as_str() {
+        "png" => "image/png", "jpg" | "jpeg" => "image/jpeg", "webp" => "image/webp",
+        "gif" => "image/gif", "mp4" => "video/mp4", "webm" => "video/webm",
+        "mov" => "video/quicktime", "mp3" => "audio/mpeg", "wav" => "audio/wav",
+        _ => "application/octet-stream",
+    }.to_string();
+    Ok(FileData { base64: b64encode(&bytes), mime, name })
+}
+
 #[tauri::command]
 fn open_external(url: String) -> Result<(), String> {
     open::that(url).map_err(|e| e.to_string())
@@ -236,7 +274,7 @@ pub fn run() {
     let res = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .invoke_handler(tauri::generate_handler![
-            cx_boot, cx_call, cx_opened, open_external
+            cx_boot, cx_call, cx_opened, cx_read_file, open_external
         ])
         .run(tauri::generate_context!());
 

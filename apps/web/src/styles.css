@@ -189,3 +189,6 @@ h1.big { font-size: 24px; font-weight: 700; }
 .card-preview { aspect-ratio: 4/3; background: var(--panel-2); border-radius: 8px; display: grid; place-items: center; }
 .card-preview-empty { font-size: 30px; color: var(--muted); }
 .canvas-editor-host { margin: -22px -26px -40px; height: calc(100vh - 58px); display: flex; flex-direction: column; }
+.canvas-editor-full { position: fixed; inset: 58px 0 0 216px; z-index: 30; background: var(--bg); display: flex; flex-direction: column; }
+.card-actions { display: flex; gap: 6px; margin-top: 8px; }
+.card-actions .btn { flex: 1; }

@@ -6,6 +6,17 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   server: { host: '127.0.0.1', port: 1420, strictPort: true },
-  build: { outDir: 'dist', target: 'es2022', emptyOutDir: true },
+  build: {
+    outDir: 'dist', target: 'es2022', emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          flow: ['@xyflow/react'],
+          tauri: ['@tauri-apps/api/core', '@tauri-apps/api/webview'],
+          h2i: ['html-to-image'],
+        },
+      },
+    },
+  },
   envPrefix: ['VITE_', 'CANVASX_'],
 })

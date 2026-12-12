@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { api } from '../api/client'
 import CanvasWorkspace from '../canvas/CanvasWorkspace'
+import ErrorBoundary from '../ui/ErrorBoundary'
 
 type CanvasMeta = {
   id: string; title: string; groupId: string | null
@@ -109,12 +111,10 @@ export default function CanvasListPage() {
       viewport: d.viewport || { x: 0, y: 0, scale: 1 },
       nodes: d.nodes || [], edges: d.edges || [], exportedAt: Date.now(),
     }
-    const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `${c.title || 'canvasx'}.canvasx.json`
-    a.click()
-    URL.revokeObjectURL(a.href)
+    const json = JSON.stringify(doc, null, 2)
+    const b64 = btoa(unescape(encodeURIComponent(json)))
+    const path = await invoke<string>('cx_export_file', { name: `${c.title || 'canvasx'}.canvasx.json`, contentBase64: b64 })
+    window.alert(`已导出到：${path}`)
   }
 
   const importCanvas = async (f: File) => {
@@ -157,11 +157,11 @@ export default function CanvasListPage() {
   if (open) {
     return (
       <div className="canvas-editor-full">
-        <CanvasWorkspace
+        <ErrorBoundary><CanvasWorkspace
           docId={open.id} title={open.title}
           onBack={() => { setOpen(null); void load() }}
           onRename={t => { open.title = t; void api.post(`/canvases/${open.id}/rename`, { title: t }).catch(() => {}) }}
-        />
+        /></ErrorBoundary>
       </div>
     )
   }

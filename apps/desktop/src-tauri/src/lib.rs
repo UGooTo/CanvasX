@@ -102,8 +102,8 @@ fn start_sidecar() {
     cmd.arg(&script)
         .current_dir(workdir)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        // 不重定向 stdout/stderr：pythonw 无控制台时 stdio 为 None，run.py 会自动
+        // 改道到 %APPDATA%/CanvasX/sidecar.log（否则错误全被 /dev/null 吞掉，无法排障）
         .env("CANVASX_SIDECAR_HOST", "127.0.0.1")
         .env("CANVASX_SIDECAR_PORT", port.to_string());
 
@@ -213,6 +213,41 @@ async fn cx_call(method: String, path: String, body: Option<String>) -> Result<S
         .map_err(|e| e.to_string())?
 }
 
+fn b64decode(s: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(s.len() / 4 * 3);
+    let mut buf: u32 = 0;
+    let mut bits = 0;
+    for c in s.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => 0,
+            _ => continue,
+        } as u32;
+        buf = (buf << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buf >> bits) as u8);
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+fn cx_export_file(name: String, content_base64: String) -> Result<String, String> {
+    let bytes = b64decode(&content_base64)?;
+    let mut d = std::env::var("USERPROFILE").map(std::path::PathBuf::from).unwrap_or_default();
+    d.push("Downloads");
+    let _ = std::fs::create_dir_all(&d);
+    let path = d.join(&name);
+    std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 fn cx_opened() -> bool {
     PORT.load(Ordering::SeqCst) != 0
@@ -274,7 +309,7 @@ pub fn run() {
     let res = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .invoke_handler(tauri::generate_handler![
-            cx_boot, cx_call, cx_opened, cx_read_file, open_external
+            cx_boot, cx_call, cx_opened, cx_export_file, cx_read_file, open_external
         ])
         .run(tauri::generate_context!());
 

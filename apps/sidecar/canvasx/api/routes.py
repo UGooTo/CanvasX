@@ -58,6 +58,24 @@ def _secrets_compare(a: str, b: str) -> bool:
 
 
 # ── 系统 / 公开配置 ──────────────────────────────────────────
+class DebugLogIn(BaseModel):
+    message: str = ""
+
+
+@router.post("/debug/log")
+async def debug_log(body: DebugLogIn):
+    """前端崩溃/错误上报：写 sidecar.log，便于排障。不含敏感信息。"""
+    try:
+        s = get_settings()
+        logf = s.data_dir / "sidecar.log"
+        logf.parent.mkdir(parents=True, exist_ok=True)
+        with open(logf, "a", encoding="utf-8") as f:
+            f.write(f"[frontend] {body.message}\n")
+    except Exception:
+        pass
+    return {"ok": True}
+
+
 @router.get("/health")
 async def health(request: Request):
     s: Settings = get_settings()

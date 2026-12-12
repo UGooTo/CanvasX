@@ -624,7 +624,9 @@ function Workspace({ docId, title, onBack, onRename }: {
     if (!el) { setBanner('画布未就绪'); return }
     try {
       const dataUrl = await toPng(el, { backgroundColor: '#0e1117' })
-      const a = document.createElement('a'); a.href = dataUrl; a.download = 'canvasx.png'; a.click()
+      const b64 = dataUrl.replace(/^data:image\/png;base64,/, '')
+      const path = await invoke<string>('cx_export_file', { name: 'canvasx.png', contentBase64: b64 })
+      setBanner(`已导出到：${path}`)
     } catch (e) { setBanner(`导出失败：${(e as Error).message || e}`) }
   }, [])
 

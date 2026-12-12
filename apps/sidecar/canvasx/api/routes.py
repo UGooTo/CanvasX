@@ -843,7 +843,7 @@ async def canvas_group_delete(gid: str, user: UserCtx = Depends(current_user)):
 @router.get("/canvases")
 async def canvases_list(request: Request, sort: str = "updated"):
     idx = _load_idx(get_settings())
-    cs = list(idx.get("canvases", []))
+    cs = [c for c in idx.get("canvases", []) if not c.get("deletedAt")]
     if sort == "name":
         cs.sort(key=lambda c: c.get("title", ""))
     else:
@@ -909,6 +909,40 @@ async def canvas_move(cid: str, body: MoveIn, user: UserCtx = Depends(current_us
 
 @router.delete("/canvases/{cid}")
 async def canvas_delete(cid: str, user: UserCtx = Depends(current_user)):
+    """软删除：进回收站，可恢复。"""
+    s = get_settings()
+    idx = _load_idx(s)
+    for c in idx.get("canvases", []):
+        if c["id"] == cid:
+            c["deletedAt"] = int(time.time() * 1000)
+            c["updatedAt"] = c["deletedAt"]
+    _save_idx(s, idx)
+    return {"ok": True}
+
+
+@router.get("/canvases/trash")
+async def canvas_trash(request: Request):
+    idx = _load_idx(get_settings())
+    cs = [c for c in idx.get("canvases", []) if c.get("deletedAt")]
+    cs.sort(key=lambda c: c.get("deletedAt", 0), reverse=True)
+    return {"canvases": cs}
+
+
+@router.post("/canvases/{cid}/restore")
+async def canvas_restore(cid: str, user: UserCtx = Depends(current_user)):
+    s = get_settings()
+    idx = _load_idx(s)
+    for c in idx.get("canvases", []):
+        if c["id"] == cid:
+            c.pop("deletedAt", None)
+            c["updatedAt"] = int(time.time() * 1000)
+    _save_idx(s, idx)
+    return {"ok": True}
+
+
+@router.post("/canvases/{cid}/purge")
+async def canvas_purge(cid: str, user: UserCtx = Depends(current_user)):
+    """彻底删除（不可恢复）。"""
     s = get_settings()
     idx = _load_idx(s)
     idx["canvases"] = [c for c in idx.get("canvases", []) if c["id"] != cid]

@@ -5,6 +5,7 @@ import CanvasWorkspace from '../canvas/CanvasWorkspace'
 type CanvasMeta = {
   id: string; title: string; groupId: string | null
   createdAt: number; updatedAt: number; cardCount: number; bytes: number
+  deletedAt?: number
 }
 type Group = { id: string; name: string; order: number }
 
@@ -25,12 +26,19 @@ export default function CanvasListPage() {
   const [sort, setSort] = useState<'updated' | 'name'>('updated')
   const [open, setOpen] = useState<CanvasMeta | null>(null)
   const [busy, setBusy] = useState(false)
+  const [showTrash, setShowTrash] = useState(false)
+  const [trash, setTrash] = useState<CanvasMeta[]>([])
 
   const load = useCallback(async () => {
     const r = await api.get<{ canvases: CanvasMeta[]; groups: Group[] }>(`/canvases?sort=${sort}`)
     setCanvases(r.canvases); setGroups(r.groups)
   }, [sort])
   useEffect(() => { void load() }, [load])
+
+  const loadTrash = useCallback(async () => {
+    const r = await api.get<{ canvases: CanvasMeta[] }>('/canvases/trash')
+    setTrash(r.canvases)
+  }, [])
 
   const create = async () => {
     setBusy(true)
@@ -77,9 +85,20 @@ export default function CanvasListPage() {
   }
 
   const remove = async (c: CanvasMeta) => {
-    if (!window.confirm(`删除画布「${c.title}」？此操作不可恢复。`)) return
+    if (!window.confirm(`把「${c.title}」移入回收站？可在回收站恢复。`)) return
     await api.del(`/canvases/${c.id}`)
-    await load()
+    await load(); await loadTrash()
+  }
+
+  const restore = async (c: CanvasMeta) => {
+    await api.post(`/canvases/${c.id}/restore`, {})
+    await load(); await loadTrash()
+  }
+
+  const purge = async (c: CanvasMeta) => {
+    if (!window.confirm(`彻底删除「${c.title}」？不可恢复。`)) return
+    await api.post(`/canvases/${c.id}/purge`, {})
+    await loadTrash()
   }
 
   const exportJson = async (c: CanvasMeta) => {
@@ -93,6 +112,31 @@ export default function CanvasListPage() {
   }
 
   const visible = filter === 'all' ? canvases : canvases.filter(c => c.groupId === filter)
+
+  if (showTrash) {
+    return (
+      <div className="canvas-list">
+        <div className="assets-head">
+          <div><div className="eyebrow">WORKSPACE</div><h1 className="big">回收站</h1>
+            <div className="muted small">已删除的画布可在此恢复或彻底删除。</div></div>
+          <div className="row tight"><button className="btn" onClick={() => setShowTrash(false)}>返回画布</button></div>
+        </div>
+        <div className="asset-grid">
+          {trash.map(c => (
+            <div className="asset-card" key={c.id}>
+              <div className="card-title">{c.title}</div>
+              <div className="muted small">{c.cardCount} 个节点 · {rel(c.deletedAt || c.updatedAt)}</div>
+              <div className="card-foot">
+                <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void restore(c)}>恢复</button>
+                <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void purge(c)}>彻底删除</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        {!trash.length && <div className="muted small" style={{ padding: 40, textAlign: 'center' }}>回收站为空。</div>}
+      </div>
+    )
+  }
 
   if (open) {
     return (
@@ -115,6 +159,8 @@ export default function CanvasListPage() {
           <div className="muted small">管理画布，让生成成果归档在一个可检索空间。</div>
         </div>
         <div className="row tight">
+          <button className="btn" onClick={() => { setShowTrash(false); void load() }}>{showTrash ? '返回画布' : '全部画布'}</button>
+          <button className="btn" onClick={() => { setShowTrash(true); void loadTrash() }}>回收站</button>
           <button className="btn btn-primary" disabled={busy} onClick={() => void create()}>＋ 新建画布</button>
         </div>
       </div>

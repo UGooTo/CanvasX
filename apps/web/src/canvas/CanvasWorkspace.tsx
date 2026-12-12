@@ -6,6 +6,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import './canvas.css'
+import { toPng } from 'html-to-image'
 import { api } from '../api/client'
 import {
   HANDLE, NODE_REGISTRY, parseRow, pickImages, pickText, renderTpl, topoOrder, upstream,
@@ -14,8 +15,8 @@ import {
 } from './graph'
 
 /* ── 节点数据更新通道（避免把函数塞进 node.data 导致无法序列化）── */
-type Ctx = { update: (id: string, patch: Record<string, unknown>) => void; runOne: (id: string) => void }
-const CanvasCtx = createContext<Ctx>({ update: () => {}, runOne: () => {} })
+type Ctx = { update: (id: string, patch: Record<string, unknown>) => void; runOne: (id: string) => void; flip: (id: string, dir: number) => void }
+const CanvasCtx = createContext<Ctx>({ update: () => {}, runOne: () => {}, flip: () => {} })
 
 const MODELS_CACHE = 'canvasx.models.image'
 
@@ -153,12 +154,38 @@ function OutputNode({ id, data, selected }: NodeProps) {
   )
 }
 
+/* ── 素材预览（按 mime 分流渲染）────────────────────────── */
+function AssetView({ assetId }: { assetId: string }) {
+  const [d, setD] = useState<{ mime: string; base64: string } | null>(null)
+  useEffect(() => {
+    void api.get<{ mime: string; base64: string }>(`/assets/${assetId}/data`).then(setD).catch(() => setD(null))
+  }, [assetId])
+  if (!d) return <div className="thumb-miss">…</div>
+  const src = `data:${d.mime};base64,${d.base64}`
+  if (d.mime.startsWith('image')) return <img src={src} alt="" className="card-media" />
+  if (d.mime.startsWith('video')) return <video src={src} className="card-media" controls />
+  if (d.mime.startsWith('audio')) return <audio src={src} controls style={{ width: '100%' }} />
+  return <div className="cx-hint">文件已上传</div>
+}
+
 /* ── 通用卡片节点（生成/AI/数据/素材）──────────────────────── */
 function CardNode({ id, data, selected }: NodeProps) {
   const d = data as unknown as CardData
   const { update, runOne } = useContext(CanvasCtx)
   const spec = NODE_REGISTRY.find(n => n.nodeType === d.nodeType)
   const isGen = !!spec?.cap
+  const isAsset = ['image-asset', 'video-asset', 'audio-asset', 'file-asset'].includes(d.nodeType)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const onPick = async (f: File) => {
+    const buf = new Uint8Array(await f.arrayBuffer())
+    let bin = ''; const CH = 0x8000
+    for (let i = 0; i < buf.length; i += CH) bin += String.fromCharCode(...buf.subarray(i, i + CH))
+    try {
+      const r = await api.post<{ asset: { id: string } }>('/assets', { name: f.name, data_base64: btoa(bin), mime: f.type || 'application/octet-stream' })
+      update(id, { assetId: r.asset.id, mime: f.type || 'application/octet-stream' })
+    } catch (e) { update(id, { error: String((e as Error).message || e) }) }
+  }
   const badge = d.state === 'running' ? <span className="cx-tag run">运行中</span>
     : d.state === 'ok' ? <span className="cx-tag ok">完成</span>
     : d.state === 'error' ? <span className="cx-tag err">失败</span> : null
@@ -176,7 +203,14 @@ function CardNode({ id, data, selected }: NodeProps) {
           <button className="cx-run nodrag" onClick={() => runOne(id)} disabled={d.state === 'running'}>{d.state === 'running' ? '运行中…' : '运行'}</button>
         </>
       )}
-      {['image-asset', 'video-asset', 'audio-asset', 'file-asset'].includes(d.nodeType) && <div className="cx-hint">素材节点：后续接拖入/上传</div>}
+      {isAsset && (
+        <>
+          <button className="cx-run nodrag" onClick={() => fileRef.current?.click()}>{d.assetId ? '替换素材' : '上传素材'}</button>
+          <input ref={fileRef} type="file" style={{ display: 'none' }}
+            onChange={e => { const f = e.target.files?.[0]; if (f) void onPick(f); e.target.value = '' }} />
+          {d.assetId && <AssetView assetId={d.assetId} />}
+        </>
+      )}
       {['image-compare', 'mosaic', 'color-restore'].includes(d.nodeType) && <div className="cx-hint">图片处理节点：后续接媒体链路</div>}
       {!!d.images.length && <div className="cx-thumbs">{d.images.slice(0, 6).map((u, i) => <img key={i} src={u} alt="" />)}</div>}
       {!!d.text && d.nodeType !== 'table' && <div className="cx-textout">{d.text}</div>}
@@ -216,7 +250,7 @@ function defaultGraph(): { nodes: FlowNode[]; edges: FlowEdge[] } {
     { id: 'n-sku', type: 'sku', position: { x: 40, y: 280 }, data: { kind: 'sku', rows: 'SKU-001|黑色保温杯 500ml 不锈钢\nSKU-002|奶油色陶瓷马克杯 带盖', template: '{{product}}，电商主图' } },
     {
       id: 'n-image', type: 'image', position: { x: 360, y: 160 },
-      data: { kind: 'image', model: '', size: '1024x1024', count: 1, text: '', state: 'idle', images: [] },
+      data: { kind: 'image', model: '', size: '1024x1024', count: 1, text: '', state: 'idle', images: [], history: [], idx: 0 },
     },
     { id: 'n-out', type: 'output', position: { x: 700, y: 160 }, data: { kind: 'output', images: [], title: '画布导出' } },
   ]
@@ -241,12 +275,13 @@ function Workspace({ docId, title, onBack, onRename }: {
   const [banner, setBanner] = useState('')
   const [libOpen, setLibOpen] = useState(false)
   const [nodeMenuOpen, setNodeMenuOpen] = useState(false)
+  const [queueOpen, setQueueOpen] = useState(false)
   const [lib, setLib] = useState<{ id: string; title: string; prompt: string; promptRole?: string }[]>([])
   const [selIds, setSelIds] = useState<string[]>([])
   const hist = useRef<{ nodes: FlowNode[]; edges: FlowEdge[] }[]>([])
   const histIdx = useRef(-1)
   const lastCommit = useRef(0)
-  const { screenToFlowPosition, fitView } = useReactFlow()
+  const { screenToFlowPosition, fitView, setCenter } = useReactFlow()
   const running = useRef(false)
   const nodesRef = useRef(nodes)
   nodesRef.current = nodes
@@ -432,7 +467,11 @@ function Workspace({ docId, title, onBack, onRename }: {
         lastErr = String((e as Error).message || e)
       }
     }
-    setImageState(id, { state: got.length ? 'ok' : 'error', images: got, error: got.length ? undefined : lastErr })
+    const cur = nodesRef.current.find(n => n.id === id)?.data as ImageData | undefined
+    const prev = cur?.history || []
+    const nextHistory = [...prev, ...got]
+    setImageState(id, { state: got.length ? 'ok' : 'error', images: got, history: nextHistory,
+      idx: nextHistory.length - 1, error: got.length ? undefined : lastErr })
 
     /* 向下游输出节点汇总 */
     setNodes(ns2 => ns2.map(n => {
@@ -461,8 +500,12 @@ function Workspace({ docId, title, onBack, onRename }: {
       })
       if (!r.ok) { update(id, { state: 'error', error: r.error || '上游失败' }); return }
       const imgs = pickImages(r.data)
-      if (imgs.length) update(id, { state: 'ok', images: imgs })
-      else update(id, { state: 'ok', text: pickText(r.data) || JSON.stringify(r.data).slice(0, 400) })
+      if (imgs.length) {
+        const cur = nodesRef.current.find(n => n.id === id)?.data as CardData | undefined
+        const prev = cur?.history || []
+        const nextHistory = [...prev, ...imgs]
+        update(id, { state: 'ok', images: imgs, history: nextHistory, idx: nextHistory.length - 1 })
+      } else update(id, { state: 'ok', text: pickText(r.data) || JSON.stringify(r.data).slice(0, 400) })
     } catch (e) { update(id, { state: 'error', error: String((e as Error).message || e) }) }
   }, [update])
 
@@ -472,6 +515,18 @@ function Workspace({ docId, title, onBack, onRename }: {
     if (n.data.kind === 'image') void runImageNode(id)
     else if (n.data.kind === 'card') void runCardNode(id)
   }, [runImageNode, runCardNode])
+
+  const flip = useCallback((id: string, dir: number) => {
+    const n = nodesRef.current.find(x => x.id === id)
+    if (!n) return
+    const d = n.data as { history?: string[]; idx?: number; images?: string[] }
+    const hist = d.history || []
+    if (!hist.length) return
+    const idx = Math.max(0, Math.min(hist.length - 1, (d.idx ?? hist.length - 1) + dir))
+    const patch: Record<string, unknown> = { idx }
+    if (n.data.kind === 'image' || n.data.kind === 'card') patch.images = [hist[idx]]
+    update(id, patch)
+  }, [update])
 
   const runAll = useCallback(async () => {
     if (running.current) return
@@ -495,7 +550,7 @@ function Workspace({ docId, title, onBack, onRename }: {
       prompt: { kind: 'prompt', text: '' } as PromptData,
       text: { kind: 'text', text: '', title: '文本' } as TextData,
       sku: { kind: 'sku', rows: '', template: '{{product}}' } as SkuData,
-      image: { kind: 'image', model: models[0] || '', size: '1024x1024', count: 1, text: '', state: 'idle', images: [] } as ImageData,
+      image: { kind: 'image', model: models[0] || '', size: '1024x1024', count: 1, text: '', state: 'idle', images: [], history: [], idx: 0 } as ImageData,
       output: { kind: 'output', images: [], title: '画布导出' } as OutputData,
     }
     commit()
@@ -513,7 +568,7 @@ function Workspace({ docId, title, onBack, onRename }: {
     if (spec.flowType === 'group') { setNodes(ns => [...ns, { id, type: 'group', position: pos, data: { title: '分组' } as unknown as AnyData, style: { width: spec.w, height: spec.h } }]); setSelId(id); return }
     if (spec.flowType === 'sku') { setNodes(ns => [...ns, { id, type: 'sku', position: pos, data: { kind: 'sku', rows: '', template: '{{product}}' } as AnyData }]); setSelId(id); return }
     if (spec.flowType === 'junction') { setNodes(ns => [...ns, { id, type: 'junction', position: pos, data: { kind: 'junction', title: '转接' } as AnyData, style: { width: spec.w, height: spec.h } }]); setSelId(id); return }
-    const cd: CardData = { kind: 'card', nodeType: spec.nodeType!, title: spec.title, prompt: '', model: models[0] || '', size: '1024x1024', count: 1, state: 'idle', images: [], text: '' }
+    const cd: CardData = { kind: 'card', nodeType: spec.nodeType!, title: spec.title, prompt: '', model: models[0] || '', size: '1024x1024', count: 1, state: 'idle', images: [], text: '', history: [], idx: 0 }
     setNodes(ns => [...ns, { id, type: 'card', position: pos, data: cd as AnyData, style: { width: spec.w } }])
     setSelId(id)
   }, [models, screenToFlowPosition, setNodes, commit])
@@ -532,6 +587,19 @@ function Workspace({ docId, title, onBack, onRename }: {
     setEdges(es => es.filter(e => e.source !== selId && e.target !== selId))
     setSelId('')
   }, [selId, commit, setEdges, setNodes])
+
+  const genNodes = nodes.filter(n =>
+    n.data.kind === 'image' || (n.data.kind === 'card' && !!NODE_REGISTRY.find(x => x.nodeType === (n.data as CardData).nodeType)?.cap))
+  const runningCount = genNodes.filter(n => (n.data as { state?: string }).state === 'running').length
+
+  const exportPng = useCallback(async () => {
+    const el = document.querySelector('.react-flow__viewport') as HTMLElement | null
+    if (!el) { setBanner('画布未就绪'); return }
+    try {
+      const dataUrl = await toPng(el, { backgroundColor: '#0e1117' })
+      const a = document.createElement('a'); a.href = dataUrl; a.download = 'canvasx.png'; a.click()
+    } catch (e) { setBanner(`导出失败：${(e as Error).message || e}`) }
+  }, [])
 
   const exportJson = useCallback(() => {
     const blob = new Blob([JSON.stringify({ version: 1, nodes, edges }, null, 2)], { type: 'application/json' })
@@ -578,7 +646,7 @@ function Workspace({ docId, title, onBack, onRename }: {
   const selData = selected?.data
 
   return (
-    <CanvasCtx.Provider value={{ update, runOne }}>
+    <CanvasCtx.Provider value={{ update, runOne, flip }}>
       <div className="cx-wrap">
         <div className="cx-topbar">
           {onBack && <button className="btn" onClick={onBack}>← 返回</button>}
@@ -593,6 +661,8 @@ function Workspace({ docId, title, onBack, onRename }: {
           <button className="btn" onClick={delSelected} disabled={!selId}>删除选中</button>
           <span className="cx-sep" />
           <button className="btn" onClick={() => void fitView({ padding: 0.2 })}>适配视图</button>
+          <button className="btn" onClick={() => setQueueOpen(v => !v)}>队列{runningCount ? `(${runningCount})` : ''}</button>
+          <button className="btn" onClick={() => void exportPng()}>导出 PNG</button>
           <button className="btn" onClick={() => setLibOpen(v => !v)}>📚 资产库{lib.length ? `(${lib.length})` : ''}</button>
           <button className="btn" onClick={exportJson}>导出 JSON</button>
           <span className="cx-spacer" />
@@ -605,6 +675,24 @@ function Workspace({ docId, title, onBack, onRename }: {
           </div>
         )}
 
+        {queueOpen && (
+          <div className="cx-panel">
+            <div className="cx-panel-head">任务队列 <span className="cx-tag">{runningCount} 运行中</span>
+              <button className="btn" style={{ marginLeft: 'auto', padding: '2px 8px' }} onClick={() => setQueueOpen(false)}>×</button></div>
+            {!genNodes.length && <div className="cx-empty">暂无生成节点</div>}
+            {genNodes.map(n => {
+              const st = (n.data as { state?: string }).state || 'idle'
+              return (
+                <div className="cx-queue-item" key={n.id}>
+                  <span className={`cx-tag ${st === 'running' ? 'run' : st === 'error' ? 'err' : ''}`}>{st}</span>
+                  <b>{(n.data as { title?: string }).title || (n.data.kind === 'image' ? '生成图片' : (n.data as CardData).nodeType)}</b>
+                  <button className="btn" style={{ padding: '2px 8px' }} onClick={() => setCenter(n.position.x, n.position.y, { zoom: 1 })}>定位</button>
+                  {st === 'running' && <button className="btn" style={{ padding: '2px 8px' }} onClick={() => update(n.id, { state: 'error', error: '已取消' })}>取消</button>}
+                </div>
+              )
+            })}
+          </div>
+        )}
         {nodeMenuOpen && (
           <div className="cx-menu" onMouseLeave={() => setNodeMenuOpen(false)}>
             {(['素材', '生成', 'AI', '数据', '布局', '流程', '文本'] as const).map(cat => (
@@ -706,6 +794,13 @@ function Workspace({ docId, title, onBack, onRename }: {
                   onChange={e => update(selected.id, { text: e.target.value })} />
                 <button className="btn btn-primary" style={{ marginTop: 14, width: '100%' }}
                   onClick={() => runOne(selected.id)}>运行此节点</button>
+                {((selData as ImageData).history || []).length > 1 && (
+                  <div className="row tight" style={{ marginTop: 10 }}>
+                    <button className="btn" onClick={() => flip(selected.id, -1)}>←</button>
+                    <span className="muted small">{((selData as ImageData).idx ?? 0) + 1}/{((selData as ImageData).history || []).length}</span>
+                    <button className="btn" onClick={() => flip(selected.id, 1)}>→</button>
+                  </div>
+                )}
                 {(selData as ImageData).error && <div className="cx-err" style={{ marginTop: 10 }}>{(selData as ImageData).error}</div>}
               </>
             )}
@@ -726,6 +821,13 @@ function Workspace({ docId, title, onBack, onRename }: {
                   onChange={e => update(selected.id, { size: e.target.value })} />
                 <button className="btn btn-primary" style={{ marginTop: 14, width: '100%' }}
                   onClick={() => runOne(selected.id)}>运行此节点</button>
+                {((selData as CardData).history || []).length > 1 && (
+                  <div className="row tight" style={{ marginTop: 10 }}>
+                    <button className="btn" onClick={() => flip(selected.id, -1)}>←</button>
+                    <span className="muted small">{((selData as CardData).idx ?? 0) + 1}/{((selData as CardData).history || []).length}</span>
+                    <button className="btn" onClick={() => flip(selected.id, 1)}>→</button>
+                  </div>
+                )}
                 {(selData as CardData).error && <div className="cx-err" style={{ marginTop: 10 }}>{(selData as CardData).error}</div>}
               </>
             )}

@@ -26,6 +26,8 @@ export type ImageData = {
   text: string
   state: RunState
   images: string[]
+  history: string[]
+  idx: number
   error?: string
 }
 
@@ -139,6 +141,10 @@ export type CardData = {
   state: RunState
   images: string[]
   text: string
+  history: string[]
+  idx: number
+  assetId?: string
+  mime?: string
   error?: string
 }
 

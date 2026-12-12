@@ -78,3 +78,9 @@
 .cx-menu-item:hover { background: var(--accent-soft); }
 .cx-menu-item small { color: var(--muted); font-size: 10px; }
 .cx-textout { font-size: 12px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px; max-height: 140px; overflow-y: auto; white-space: pre-wrap; }
+
+/* 队列面板 */
+.cx-panel { position: absolute; right: 14px; top: 96px; width: 300px; max-height: 60%; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.cx-panel-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.cx-queue-item { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.cx-queue-item b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

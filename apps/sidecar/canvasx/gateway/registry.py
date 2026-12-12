@@ -119,6 +119,7 @@ class AsyncGenerationAdapter(ModelAdapter):
 
     上游协议族各异，生产按族细化 submit/poll 路径；此处统一约定
     「提交返回 task_id → 轮询 /v1/tasks/{id}」，保证上层状态机一致。
+    拆出 submit / poll 两个动作，供路由层实现真轮询与取消。
     """
     name = "async-task"
     capability = Capability.IMAGE_ASYNC
@@ -128,7 +129,8 @@ class AsyncGenerationAdapter(ModelAdapter):
             Capability.IMAGE_ASYNC, Capability.VIDEO_ASYNC, Capability.AUDIO, Capability.EMBEDDING
         )
 
-    async def invoke(self, req: GatewayRequest, ctx: GatewayContext) -> GatewayResult:
+    async def submit(self, req: GatewayRequest, ctx: GatewayContext) -> GatewayResult:
+        """提交任务，返回里尽力取 task_id。"""
         body = {"model": req.model, "prompt": req.prompt, "params": req.params}
         try:
             async with ctx.client() as client:
@@ -136,9 +138,65 @@ class AsyncGenerationAdapter(ModelAdapter):
                 data = r.json()
                 if r.status_code >= 400:
                     return GatewayResult(False, error=str(data.get("error", data))[:500], raw=data)
-                return GatewayResult(True, data=data, raw=data, usage=Usage(raw=data.get("usage") or {}))
+                tid = ""
+                if isinstance(data, dict):
+                    tid = str(data.get("task_id") or data.get("id") or data.get("taskId") or "")
+                return GatewayResult(True, data={"task_id": tid, "raw": data}, raw=data,
+                                     usage=Usage(raw=data.get("usage") or {}))
         except Exception as exc:
             return GatewayResult(False, error=f"{type(exc).__name__}: {exc}")
+
+    async def poll(self, task_id: str, ctx: GatewayContext) -> GatewayResult:
+        """轮询单次，返回状态。约定上游返回 status ∈ {pending,queued,running,processing,succeeded,failed,cancelled}。"""
+        try:
+            async with ctx.client() as client:
+                r = await client.get(ctx.url(f"tasks/{task_id}"))
+                data = r.json()
+                if r.status_code >= 400:
+                    return GatewayResult(False, error=str(data.get("error", data))[:500], raw=data)
+                status = ""
+                if isinstance(data, dict):
+                    status = str(data.get("status") or data.get("state") or "").lower()
+                return GatewayResult(True, data={"status": status, "raw": data}, raw=data)
+        except Exception as exc:
+            return GatewayResult(False, error=f"{type(exc).__name__}: {exc}")
+
+    async def cancel(self, task_id: str, ctx: GatewayContext) -> GatewayResult:
+        """尽力取消上游任务（协议族各异，失败不阻断本地取消）。"""
+        try:
+            async with ctx.client() as client:
+                # 优先 DELETE，部分族用 POST /cancel
+                r = await client.delete(ctx.url(f"tasks/{task_id}"))
+                if r.status_code >= 400:
+                    r = await client.post(ctx.url(f"tasks/{task_id}/cancel"))
+                data = r.json()
+                if r.status_code >= 400:
+                    return GatewayResult(False, error=str(data.get("error", data))[:300], raw=data)
+                return GatewayResult(True, data=data, raw=data)
+        except Exception as exc:
+            return GatewayResult(False, error=f"{type(exc).__name__}: {exc}")
+
+    async def invoke(self, req: GatewayRequest, ctx: GatewayContext) -> GatewayResult:
+        # 同步兜底：一次 submit + 有限轮询（给仍走 /invoke 直调的调用方）。
+        import asyncio as _aio
+        sub = await self.submit(req, ctx)
+        if not sub.ok:
+            return sub
+        tid = (sub.data or {}).get("task_id", "")
+        if not tid:
+            return GatewayResult(False, error="上游未返回 task_id", raw=sub.raw)
+        deadline = _aio.get_event_loop().time() + (float(req.params.get("timeout", 300)))
+        while _aio.get_event_loop().time() < deadline:
+            await _aio.sleep(float(req.params.get("poll_interval", 3)))
+            r = await self.poll(tid, ctx)
+            if not r.ok:
+                return r
+            st = (r.data or {}).get("status", "")
+            if st in ("succeeded", "success", "ready", "completed", "done"):
+                return GatewayResult(True, data={"task_id": tid, "status": st, "raw": (r.data or {}).get("raw")}, raw=r.raw)
+            if st in ("failed", "error", "cancelled"):
+                return GatewayResult(False, error=f"上游任务 {st}", raw=r.raw)
+        return GatewayResult(False, error=f"轮询超时（{req.params.get('timeout', 300)}s）")
 
 
 ADAPTERS: tuple[ModelAdapter, ...] = (
@@ -212,3 +270,24 @@ class UnifiedGateway:
         if adapter is None:
             return GatewayResult(False, error=f"模型 {req.model} 无可用适配器")
         return await adapter.invoke(req, ctx)
+
+    async def submit(self, req: GatewayRequest, ctx: GatewayContext) -> GatewayResult:
+        """提交异步任务；模型不是异步族时回退到同步 invoke。"""
+        adapter = select_adapter(self.spec(req.model))
+        if adapter is None:
+            return GatewayResult(False, error=f"模型 {req.model} 无可用适配器")
+        if isinstance(adapter, AsyncGenerationAdapter):
+            return await adapter.submit(req, ctx)
+        return await adapter.invoke(req, ctx)
+
+    async def poll(self, model_id: str, task_id: str, ctx: GatewayContext) -> GatewayResult:
+        adapter = select_adapter(self.spec(model_id))
+        if isinstance(adapter, AsyncGenerationAdapter):
+            return await adapter.poll(task_id, ctx)
+        return GatewayResult(False, error=f"模型 {model_id} 不是异步任务，无需轮询")
+
+    async def cancel(self, model_id: str, task_id: str, ctx: GatewayContext) -> GatewayResult:
+        adapter = select_adapter(self.spec(model_id))
+        if isinstance(adapter, AsyncGenerationAdapter):
+            return await adapter.cancel(task_id, ctx)
+        return GatewayResult(False, error=f"模型 {model_id} 不支持取消")

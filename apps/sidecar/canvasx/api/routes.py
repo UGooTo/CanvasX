@@ -386,6 +386,55 @@ async def invoke(body: InvokeIn, request: Request, user: UserCtx = Depends(curre
     return {"ok": res.ok, "data": res.data, "error": res.error, "usage": res.usage.raw}
 
 
+# ── 异步生成：提交 / 轮询 / 取消（画布 video/audio/MJ 节点真轮询）────
+class AsyncSubmitIn(BaseModel):
+    model: str
+    capability: str = Capability.IMAGE_ASYNC.value
+    prompt: str = ""
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+@router.post("/invoke/async")
+async def invoke_async(body: AsyncSubmitIn, request: Request, user: UserCtx = Depends(current_user)):
+    """提交异步任务，返回 task_id（不阻塞）。"""
+    st = state(request)
+    if not st.ctx().api_key:
+        raise HTTPException(503, "未配置算力凭据")
+    gw = UnifiedGateway(st.s)
+    res = await gw.submit(
+        GatewayRequest(capability=Capability(body.capability), model=body.model,
+                       prompt=body.prompt, params=body.params),
+        st.ctx(),
+    )
+    if not res.ok:
+        return {"ok": False, "error": res.error}
+    return {"ok": True, "task_id": (res.data or {}).get("task_id", "")}
+
+
+@router.get("/invoke/async/{task_id}")
+async def poll_async(task_id: str, request: Request, model: str = "",
+                     user: UserCtx = Depends(current_user)):
+    """轮询单次。返回 status ∈ pending/running/succeeded/failed/cancelled/unknown。"""
+    st = state(request)
+    gw = UnifiedGateway(st.s)
+    res = await gw.poll(model, task_id, st.ctx())
+    if not res.ok:
+        return {"ok": False, "status": "error", "error": res.error}
+    stt = (res.data or {}).get("status", "unknown")
+    return {"ok": True, "status": stt, "data": (res.data or {}).get("raw")}
+
+
+@router.post("/invoke/async/{task_id}/cancel")
+async def cancel_async(task_id: str, request: Request, body: dict | None = None,
+                       user: UserCtx = Depends(current_user)):
+    """尽力取消上游任务。"""
+    body = body or {}
+    st = state(request)
+    gw = UnifiedGateway(st.s)
+    res = await gw.cancel(body.get("model", ""), task_id, st.ctx())
+    return {"ok": res.ok, "error": res.error}
+
+
 # ── 桌面端登录（浏览器授权 + 本机回环回调，无需前端拼 URL）─────
 _login: dict[str, Any] = {"status": "idle", "error": "", "state": "", "verifier": ""}
 

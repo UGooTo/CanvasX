@@ -308,11 +308,11 @@ function Workspace({ docId, title, onBack, onRename }: {
         const dg = defaultGraph(); setNodes(dg.nodes); setEdges(dg.edges)
       } finally {
         loadedRef.current = true
-        setTimeout(() => { try { void fitView({ padding: 0.2 }) } catch { /* ignore */ } }, 80)
+        setTimeout(() => { try { void fitView({ padding: 0.2 }) } catch { /* ignore */ } }, 120)
       }
     }
     void load()
-  }, [setNodes, setEdges, fitView])
+  }, [setNodes, setEdges])
 
   useEffect(() => {
     if (!loadedRef.current) return
@@ -671,11 +671,13 @@ function Workspace({ docId, title, onBack, onRename }: {
     }
   }, [docId])
 
+  const ctxValue = useMemo(() => ({ update, runOne, flip }), [update, runOne, flip])
+
   const selected = nodes.find(n => n.id === selId)
   const selData = selected?.data
 
   return (
-    <CanvasCtx.Provider value={{ update, runOne, flip }}>
+    <CanvasCtx.Provider value={ctxValue}>
       <div className="cx-wrap">
         <div className="cx-topbar">
           {onBack && <button className="btn" onClick={onBack}>← 返回</button>}
@@ -767,7 +769,6 @@ function Workspace({ docId, title, onBack, onRename }: {
               onSelectionChange={({ nodes: sel }) => setSelIds(sel.map(n => n.id))}
               onNodeDragStop={onNodeDragStop}
               deleteKeyCode={['Delete', 'Backspace']}
-              fitView
               minZoom={0.2}
               maxZoom={2.5}
               proOptions={{ hideAttribution: true }}

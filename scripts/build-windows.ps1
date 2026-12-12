@@ -1,4 +1,4 @@
-# CanvasX Windows 发布打包 → .exe / NSIS 安装包
+﻿# CanvasX Windows 发布打包 → .exe / NSIS 安装包
 # 用法：powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
 # 前置：Node 20+、Rust stable、VS Build Tools (MSVC)、WebView2 Runtime、Web 前端可构建
 $ErrorActionPreference = 'Stop'

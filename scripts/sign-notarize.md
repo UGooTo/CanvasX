@@ -48,7 +48,7 @@ apps/desktop/src-tauri/runtime/python/bin/python3 -m pip install -r apps/sidecar
 
 ```bash
 APP="apps/desktop/src-tauri/target/release/bundle/macos/CanvasX.app"
-IDENTITY="Developer ID Application: yuguding (TEAMID)"
+IDENTITY="Developer ID Application: DingYuChun (TEAMID)"
 ENT="apps/desktop/src-tauri/entitlements.plist"
 
 # 2.1 先把随包 Python 里的动态库和可执行文件逐个签掉
@@ -159,7 +159,7 @@ spctl -a -vvv -t install "$DMG"     # 期望：accepted
 |---|---|
 | `APPLE_CERTIFICATE` | `base64 -i Certificates.p12 \| pbcopy` 的结果（整段 base64） |
 | `APPLE_CERTIFICATE_PASSWORD` | 导出 p12 时设的密码 |
-| `APPLE_SIGNING_IDENTITY` | `Developer ID Application: yuguding (TEAMID)`，**逐字一致** |
+| `APPLE_SIGNING_IDENTITY` | `Developer ID Application: DingYuChun (TEAMID)`，**逐字一致** |
 | `APPLE_ID` | Apple ID 邮箱 |
 | `APPLE_PASSWORD` | App 专用密码（不是登录密码） |
 | `APPLE_TEAM_ID` | 10 位 Team ID |

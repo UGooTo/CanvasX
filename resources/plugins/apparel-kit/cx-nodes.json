@@ -1,0 +1,207 @@
+{
+  "format": "cx-nodes/v1",
+  "nodes": [
+    {
+      "type": "apparel-kit.on-model",
+      "title": "模特上身试穿",
+      "category": "电商/服装",
+      "description": "服装平铺图 → 模特上身图",
+      "icon": "◈",
+      "defaultSize": { "width": 340, "height": 300 },
+      "inputs": [
+        { "id": "imgs", "title": "服装图", "type": "media.image[]", "multiple": true }
+      ],
+      "outputs": [
+        { "id": "images", "title": "上身图", "type": "media.image[]" }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "model": { "type": "string", "title": "模特", "enum": ["亚洲女模", "亚洲男模", "欧美女模", "欧美男模"], "default": "亚洲女模" }
+        },
+        "required": ["model"],
+        "additionalProperties": false
+      },
+      "executor": {
+        "type": "gateway",
+        "capability": "image_sync",
+        "promptTemplate": "将参考图服装穿在{{params.model}}身上，保留版型与面料质感，自然站姿，全身或半身展示，影棚布光，商业摄影",
+        "outputPort": "images",
+        "fields": ["size", "count"]
+      },
+      "operations": [
+        {
+          "id": "generate",
+          "title": "生成上身图",
+          "kind": "execution",
+          "sideEffect": "paid",
+          "risk": "medium",
+          "idempotency": "keyed",
+          "confirmation": "on-risk"
+        }
+      ]
+    },
+    {
+      "type": "apparel-kit.flatlay",
+      "title": "平铺图生成",
+      "category": "电商/服装",
+      "description": "服装平铺 / 挂拍标准图",
+      "icon": "◈",
+      "defaultSize": { "width": 360, "height": 320 },
+      "inputs": [
+        { "id": "imgs", "title": "服装图", "type": "media.image[]", "multiple": true },
+        { "id": "text", "title": "补充描述", "type": "text" }
+      ],
+      "outputs": [
+        { "id": "images", "title": "平铺图", "type": "media.image[]" }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "angle": { "type": "string", "title": "角度", "enum": ["正面平铺", "挂拍", "45 度"], "default": "正面平铺" }
+        },
+        "required": ["angle"],
+        "additionalProperties": false
+      },
+      "executor": {
+        "type": "gateway",
+        "capability": "image_sync",
+        "promptTemplate": "将参考图服装生成{{params.angle}}标准图，{{text}}，平整无褶皱，细节清晰，纯色背景，商业摄影",
+        "outputPort": "images",
+        "fields": ["size", "count"]
+      },
+      "operations": [
+        {
+          "id": "generate",
+          "title": "生成平铺图",
+          "kind": "execution",
+          "sideEffect": "paid",
+          "risk": "low",
+          "idempotency": "keyed",
+          "confirmation": "on-risk"
+        }
+      ]
+    },
+    {
+      "type": "apparel-kit.sku-batch",
+      "title": "SKU 颜色批量",
+      "category": "电商/服装",
+      "description": "一件多色多码批量出图",
+      "icon": "◈",
+      "defaultSize": { "width": 360, "height": 320 },
+      "inputs": [
+        { "id": "imgs", "title": "服装图", "type": "media.image[]", "multiple": true },
+        { "id": "text", "title": "颜色列表", "type": "text" }
+      ],
+      "outputs": [
+        { "id": "images", "title": "多色图", "type": "media.image[]" }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "count": { "type": "integer", "title": "每色张数", "minimum": 1, "maximum": 4, "default": 1 }
+        },
+        "additionalProperties": false
+      },
+      "executor": {
+        "type": "gateway",
+        "capability": "image_sync",
+        "promptTemplate": "将参考图服装分别换色为以下颜色：{{text}}，每个颜色生成 {{params.count}} 张，保持版型与面料质感一致，纯色背景，商业摄影",
+        "outputPort": "images",
+        "fields": ["size", "count"]
+      },
+      "operations": [
+        {
+          "id": "generate",
+          "title": "批量换色",
+          "kind": "execution",
+          "sideEffect": "paid",
+          "risk": "medium",
+          "idempotency": "keyed",
+          "confirmation": "on-risk"
+        }
+      ]
+    },
+    {
+      "type": "apparel-kit.multi-angle",
+      "title": "多角度展示",
+      "category": "电商/服装",
+      "description": "单品多视角展示图",
+      "icon": "◈",
+      "defaultSize": { "width": 360, "height": 320 },
+      "inputs": [
+        { "id": "imgs", "title": "服装图", "type": "media.image[]", "multiple": true }
+      ],
+      "outputs": [
+        { "id": "images", "title": "多角度图", "type": "media.image[]" }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "views": { "type": "string", "title": "角度组合", "enum": ["正面+背面", "正面+侧面+背面", "四方位"], "default": "正面+侧面+背面" }
+        },
+        "required": ["views"],
+        "additionalProperties": false
+      },
+      "executor": {
+        "type": "gateway",
+        "capability": "image_sync",
+        "promptTemplate": "将参考图服装生成{{params.views}}多视角展示图，保持版型、颜色、面料一致，统一影棚布光与纯色背景，构图对齐，商业摄影",
+        "outputPort": "images",
+        "fields": ["size", "count"]
+      },
+      "operations": [
+        {
+          "id": "generate",
+          "title": "生成多角度",
+          "kind": "execution",
+          "sideEffect": "paid",
+          "risk": "medium",
+          "idempotency": "keyed",
+          "confirmation": "on-risk"
+        }
+      ]
+    },
+    {
+      "type": "apparel-kit.detail-layout",
+      "title": "详情页排版",
+      "category": "电商/服装",
+      "description": "主图 + 卖点 + 细节图一键铺版",
+      "icon": "◈",
+      "defaultSize": { "width": 360, "height": 320 },
+      "inputs": [
+        { "id": "imgs", "title": "素材图", "type": "media.image[]", "multiple": true },
+        { "id": "text", "title": "卖点文案", "type": "text" }
+      ],
+      "outputs": [
+        { "id": "images", "title": "详情页", "type": "media.image[]" }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "style": { "type": "string", "title": "版式", "enum": ["简约", "时尚", "促销"], "default": "简约" }
+        },
+        "required": ["style"],
+        "additionalProperties": false
+      },
+      "executor": {
+        "type": "gateway",
+        "capability": "image_sync",
+        "promptTemplate": "将参考图与卖点文案排版成{{params.style}}风格详情页长图，文案：{{text}}，图文清晰、版式美观、信息层级分明，电商详情页标准",
+        "outputPort": "images",
+        "fields": ["size", "count"]
+      },
+      "operations": [
+        {
+          "id": "generate",
+          "title": "生成详情页",
+          "kind": "execution",
+          "sideEffect": "paid",
+          "risk": "medium",
+          "idempotency": "keyed",
+          "confirmation": "on-risk"
+        }
+      ]
+    }
+  ]
+}

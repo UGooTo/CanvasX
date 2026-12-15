@@ -1,0 +1,47 @@
+{
+  "format": "cx-nodes/v1",
+  "nodes": [
+    {
+      "type": "sticker-kit.design-gen",
+      "title": "贴纸设计稿生成",
+      "category": "插件/贴纸",
+      "description": "一句卖点 + 参考图 → N 张含出血设计稿",
+      "icon": "◈",
+      "defaultSize": { "width": 360, "height": 320 },
+      "inputs": [
+        { "id": "text", "title": "卖点", "type": "text", "required": true },
+        { "id": "refs", "title": "参考图", "type": "media.image[]", "multiple": true }
+      ],
+      "outputs": [
+        { "id": "images", "title": "设计稿", "type": "media.image[]" }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "shape": { "type": "string", "title": "形状", "enum": ["圆形", "方形", "异形"], "default": "圆形" },
+          "bleed": { "type": "integer", "title": "出血(mm)", "minimum": 0, "maximum": 10, "default": 3 }
+        },
+        "required": ["shape"],
+        "additionalProperties": false
+      },
+      "executor": {
+        "type": "gateway",
+        "capability": "image_sync",
+        "promptTemplate": "{{text}}，{{params.shape}}贴纸设计稿，{{params.bleed}}mm 出血，四周留安全区，矢量风格，纯色背景，无文字错误",
+        "outputPort": "images",
+        "fields": ["size", "count", "quality"]
+      },
+      "operations": [
+        {
+          "id": "generate",
+          "title": "生成设计稿",
+          "kind": "execution",
+          "sideEffect": "paid",
+          "risk": "medium",
+          "idempotency": "keyed",
+          "confirmation": "on-risk"
+        }
+      ]
+    }
+  ]
+}

@@ -2,13 +2,50 @@
 .cx-wrap { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .content.content-flush { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 
+/* sticky 6 色（含暗色可读的描边） */
+.cx-wrap {
+  --sticky-yellow: #fde68a; --sticky-yellow-bd: #d4b44a;
+  --sticky-rose: #fda4af; --sticky-rose-bd: #d4747f;
+  --sticky-orange: #fdba74; --sticky-orange-bd: #d4883f;
+  --sticky-green: #86efac; --sticky-green-bd: #4fbf78;
+  --sticky-blue: #93c5fd; --sticky-blue-bd: #5b92cf;
+  --sticky-purple: #d8b4fe; --sticky-purple-bd: #a67fd4;
+}
+
 .cx-toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); flex: 0 0 auto; overflow-x: auto; }
 .cx-toolbar .btn { padding: 7px 12px; font-size: 12px; }
 .cx-sep { width: 1px; height: 20px; background: var(--line); flex: 0 0 auto; }
 .cx-spacer { flex: 1 1 auto; }
 
+/* 三工具态按钮组 */
+.cx-tools { display: flex; gap: 4px; }
+.cx-tool-btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; font-size: 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); color: var(--text); cursor: pointer; white-space: nowrap; }
+.cx-tool-btn:hover { border-color: var(--accent); }
+.cx-tool-btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* 工具态画布指针 */
+.cx-tool-pan { cursor: grab; }
+.cx-tool-pan:active { cursor: grabbing; }
+.cx-tool-box { cursor: crosshair; }
+
+/* Shift 拖划切断连线的红色虚线 */
+.cx-cutline { position: absolute; height: 2px; background: repeating-linear-gradient(90deg, #ff6b6b 0 8px, transparent 8px 14px); transform-origin: 0 50%; pointer-events: none; z-index: 30; border-radius: 1px; }
+.cx-cutline::after { content: ''; position: absolute; left: -5px; top: 50%; width: 11px; height: 11px; transform: translateY(-50%); border-radius: 50%; background: #ff6b6b; opacity: .9; }
+
 .cx-banner { padding: 8px 14px; font-size: 12px; background: var(--accent-soft); color: var(--accent); border-bottom: 1px solid var(--line); }
 .cx-banner.warn { background: rgba(245,165,36,.1); color: #e8c98a; }
+.cx-banner.reject { background: rgba(244,103,107,.12); color: #ffb3b5; border-bottom: 1px solid rgba(244,103,107,.35); font-weight: 600; }
+
+/* 端口类型标签（悬停可见，常驻右上角小点提示） */
+.react-flow__handle .cx-port-label { position: absolute; pointer-events: none; opacity: 0; transition: opacity .12s; white-space: nowrap; }
+.react-flow__handle:hover .cx-port-label,
+.react-flow__handle.connectingfrom .cx-port-label,
+.react-flow__handle.connectingto .cx-port-label { opacity: 1; }
+.react-flow__handle-left .cx-port-label { right: 14px; top: 50%; transform: translateY(-50%); }
+.react-flow__handle-right .cx-port-label { left: 14px; top: 50%; transform: translateY(-50%); }
+.react-flow__handle:not(.react-flow__handle-left):not(.react-flow__handle-right) .cx-port-label { top: -20px; left: 50%; transform: translateX(-50%); }
+.cx-port-label { font-size: 10px; line-height: 1.4; padding: 2px 6px; border-radius: 5px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.react-flow__handle.valid .cx-port-label { border-color: rgba(53,201,139,.5); color: var(--ok); }
 
 .cx-body { flex: 1 1 auto; display: flex; min-height: 0; }
 .cx-flow { flex: 1 1 auto; min-width: 0; position: relative; background: var(--bg); }
@@ -20,6 +57,9 @@
 .cx-node { width: 250px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.35); overflow: hidden; }
 .cx-node.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), 0 6px 20px rgba(0,0,0,.4); }
 .cx-node-head { display: flex; align-items: center; gap: 7px; padding: 8px 11px; font-size: 12px; font-weight: 600; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.cx-node-title { cursor: text; }
+.cx-title-in { width: 130px; font-size: 12px; font-weight: 600; background: var(--bg); border: 1px solid var(--accent); border-radius: 5px; padding: 2px 6px; color: var(--text); outline: none; }
+.cx-stamp { font-size: 9.5px; font-family: ui-monospace, Consolas, monospace; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 0 5px; line-height: 15px; font-weight: 500; }
 .cx-node-right { margin-left: auto; display: flex; gap: 6px; align-items: center; }
 .cx-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .kind-prompt .cx-dot { background: #5b8cff; }
@@ -50,6 +90,15 @@
 .thumb-miss { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11px; background: var(--bg); border: 1px dashed var(--line); border-radius: 7px; }
 
 .cx-handle { width: 9px !important; height: 9px !important; background: var(--accent) !important; border: 2px solid var(--panel) !important; }
+
+/* 对齐参考线（ViewportPortal 内，画布坐标渲染） */
+.cx-align-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.cx-align-line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); opacity: .8; box-shadow: 0 0 6px rgba(91,140,255,.6); }
+.cx-align-xline { position: absolute; left: 0; right: 0; height: 1px; background: var(--accent); opacity: .8; box-shadow: 0 0 6px rgba(91,140,255,.6); }
+
+/* resize 手柄（NodeResizer）配色 */
+.react-flow__resize-control.handle { background: var(--accent); border: 2px solid var(--panel); width: 9px; height: 9px; }
+.react-flow__resize-control.line { border-color: transparent; }
 
 /* React Flow 暗色适配 */
 .react-flow__controls { box-shadow: none; }
@@ -96,3 +145,58 @@
 .cx-sc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 2px; font-size: 12px; color: var(--text); }
 .cx-sc-row kbd { font-family: ui-monospace, Consolas, monospace; font-size: 11px; background: var(--bg); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; color: var(--accent); white-space: nowrap; }
 .cx-sc-foot { font-size: 10px; color: var(--muted); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); line-height: 1.5; }
+
+/* P2 生成契约：参数面板 / 历史缩略图条 / 溯源面板 */
+.cx-params .label { display: block; font-size: 12px; color: var(--muted, #8a93a6); margin-bottom: 4px; }
+.cx-params .select, .cx-params .input { width: 100%; }
+.cx-histbar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.cx-hist-item { width: 44px; height: 44px; flex: 0 0 44px; padding: 0; border: 2px solid var(--line, #2a3242); border-radius: 8px; overflow: hidden; background: var(--panel, #161c26); cursor: pointer; opacity: .75; }
+.cx-hist-item.on { border-color: var(--accent, #5b8cff); opacity: 1; }
+.cx-hist-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cx-trace { margin-top: 14px; border-top: 1px solid var(--line, #2a3242); padding-top: 10px; }
+.cx-trace-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.cx-trace-item { margin-top: 6px; }
+.cx-trace-meta { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 6px 8px; border-radius: 8px; background: var(--panel, #161c26); }
+.cx-trace-meta:hover { background: var(--panel-2, #1d2533); }
+.cx-trace-detail { margin-top: 6px; padding: 10px; border-radius: 8px; background: var(--panel, #161c26); border: 1px solid var(--line, #2a3242); display: flex; flex-direction: column; gap: 4px; }
+.cx-trace-detail .row { margin-top: 4px; }
+
+/* P2-B：sticky 6 色 + junction 模式切换 */
+.cx-node.is-sticky { background: var(--sticky-bg, #fff9c4); border-color: var(--sticky-bd, #e6d75a); }
+.cx-node.is-sticky .cx-node-head { border-bottom-color: var(--sticky-bd, #e6d75a); }
+.cx-node.is-sticky .cx-node-title, .cx-node.is-sticky .cx-stamp, .cx-node.is-sticky .cx-ta { color: #241f12; }
+.cx-node.is-sticky .cx-ta { background: rgba(255,255,255,.35); border-color: rgba(0,0,0,.08); }
+.cx-sticky-swatches { display: flex; gap: 5px; margin-bottom: 6px; }
+.cx-swatch { width: 18px; height: 18px; border-radius: 5px; border: 2px solid transparent; cursor: pointer; padding: 0; box-shadow: 0 0 0 1px rgba(0,0,0,.12); }
+.cx-swatch.on { border-color: #fff; box-shadow: 0 0 0 2px var(--text); }
+.cx-swatch.yellow { background: #fde68a; } .cx-swatch.rose { background: #fda4af; }
+.cx-swatch.orange { background: #fdba74; } .cx-swatch.green { background: #86efac; }
+.cx-swatch.blue { background: #93c5fd; } .cx-swatch.purple { background: #d8b4fe; }
+.cx-mode-btn { font-size: 10px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line, #2a3242); background: var(--panel, #161c26); color: var(--text); cursor: pointer; }
+.cx-mode-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* P2-B：多维表格（节点内预览 + 全屏编辑） */
+.cx-minitable { max-width: 100%; overflow: auto; border: 1px solid var(--line, #2a3242); border-radius: 6px; }
+.cx-minitable table { border-collapse: collapse; width: 100%; font-size: 11px; }
+.cx-minitable th, .cx-minitable td { border: 1px solid var(--line, #2a3242); padding: 3px 6px; text-align: left; white-space: nowrap; }
+.cx-minitable th { background: var(--panel-2, #1d2533); font-weight: 600; }
+.cx-table-modal { position: fixed; inset: 0; z-index: 200; background: rgba(5,8,14,.7); display: flex; align-items: center; justify-content: center; }
+.cx-table-modal-inner { width: min(900px, 92vw); height: min(640px, 88vh); background: var(--bg, #0d1117); border: 1px solid var(--line, #2a3242); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; }
+.cx-table-modal-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line, #2a3242); }
+.cx-table-wrap { flex: 1; overflow: auto; padding: 12px; }
+.cx-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.cx-table th, .cx-table td { border: 1px solid var(--line, #2a3242); padding: 0; position: relative; }
+.cx-table th { background: var(--panel-2, #1d2533); }
+.cx-table-in { width: 100%; min-width: 90px; background: transparent; border: 0; padding: 6px 8px; font-size: 12px; color: var(--text); outline: none; }
+.cx-table-in:focus { background: var(--accent-soft, rgba(91,140,255,.12)); }
+.cx-table-del { position: absolute; top: 1px; right: 1px; width: 14px; height: 14px; line-height: 12px; font-size: 10px; border: 0; border-radius: 4px; background: rgba(244,103,107,.2); color: #ffb3b5; cursor: pointer; opacity: 0; }
+.cx-table th:hover .cx-table-del, .cx-table-rop:hover .cx-table-del { opacity: 1; }
+.cx-table-rop { width: 24px; }
+.cx-table-rop .cx-table-del { position: static; display: block; margin: 0 auto; }
+
+/* P3：顶部缩放显示 + 底部状态条 */
+.cx-zoom { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cx-statusbar { display: flex; align-items: center; gap: 10px; padding: 5px 14px; border-top: 1px solid var(--line, #2a3242); background: var(--panel, #161c26); font-size: 11px; color: var(--muted); flex: 0 0 auto; }
+.cx-statusbar .cx-sep { width: 1px; height: 12px; background: var(--line, #2a3242); }
+.cx-save-st { font-weight: 500; }
+.cx-save-st.dirty { color: #f0b429; }

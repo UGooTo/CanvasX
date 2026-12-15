@@ -1,0 +1,17 @@
+{
+  "format": "cx-templates/v1",
+  "templates": [
+    {
+      "id": "sticker-flow",
+      "title": "贴纸设计稿工作流",
+      "description": "卖点 → 设计稿 → 白墨版",
+      "nodes": [
+        { "ref": "n1", "nodeType": "sticker-kit.design-gen", "x": 0, "y": 0, "params": { "shape": "圆形" } },
+        { "ref": "n2", "nodeType": "sticker-kit.white-ink", "x": 380, "y": 0, "params": { "expand": 2 } }
+      ],
+      "edges": [
+        { "from": "n1", "to": "n2", "fromPort": "images", "toPort": "imgs" }
+      ]
+    }
+  ]
+}

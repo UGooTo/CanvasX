@@ -217,3 +217,115 @@ CREATE TABLE IF NOT EXISTS audit_log (
   detail     TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL
 );
+
+-- 插件体系（cx-plugin/v1，见 docs/12-插件与开发中心-落地方案.md）
+CREATE TABLE IF NOT EXISTS plugins (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  version       TEXT NOT NULL,
+  format        TEXT NOT NULL DEFAULT 'cx-plugin/v1',
+  min_app_ver   TEXT NOT NULL DEFAULT '',
+  description   TEXT NOT NULL DEFAULT '',
+  author        TEXT NOT NULL DEFAULT '',
+  license       TEXT NOT NULL DEFAULT '',
+  status        TEXT NOT NULL DEFAULT 'active',   -- active|disabled|incompatible|missing
+  enabled       INTEGER NOT NULL DEFAULT 1,
+  error         TEXT NOT NULL DEFAULT '',
+  sha256        TEXT NOT NULL DEFAULT '',
+  install_path  TEXT NOT NULL DEFAULT '',
+  manifest      TEXT NOT NULL DEFAULT '{}',
+  installed_at  TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS plugin_nodes (
+  plugin_id  TEXT NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+  type       TEXT NOT NULL,
+  definition TEXT NOT NULL,
+  ord        INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (plugin_id, type)
+);
+
+CREATE TABLE IF NOT EXISTS plugin_templates (
+  plugin_id  TEXT NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+  tid        TEXT NOT NULL,
+  definition TEXT NOT NULL,
+  PRIMARY KEY (plugin_id, tid)
+);
+
+CREATE TABLE IF NOT EXISTS plugin_versions (
+  id         TEXT PRIMARY KEY,
+  plugin_id  TEXT NOT NULL,
+  version    TEXT NOT NULL,
+  manifest   TEXT NOT NULL,
+  nodes      TEXT NOT NULL DEFAULT '[]',
+  templates  TEXT NOT NULL DEFAULT '[]',
+  sha256     TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pv_plugin ON plugin_versions(plugin_id, created_at);
+
+CREATE TABLE IF NOT EXISTS plugin_data (
+  plugin_id  TEXT NOT NULL,
+  user_sub   TEXT NOT NULL,
+  key        TEXT NOT NULL,
+  value      TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (plugin_id, user_sub, key)
+);
+
+CREATE TABLE IF NOT EXISTS plugin_audit (
+  id         TEXT PRIMARY KEY,
+  plugin_id  TEXT NOT NULL DEFAULT '',
+  action     TEXT NOT NULL,
+  detail     TEXT NOT NULL DEFAULT '{}',
+  user_sub   TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+-- ── AI 对话中心（docs/14，P1 起）────────────────────────────
+CREATE TABLE IF NOT EXISTS conversations (
+  id          TEXT PRIMARY KEY,               -- c-{ts36}
+  user_sub    TEXT NOT NULL,
+  title       TEXT NOT NULL DEFAULT '新对话',
+  mode        TEXT NOT NULL DEFAULT 'text',   -- text | image | batch
+  expert      TEXT NOT NULL DEFAULT '',
+  skills      TEXT NOT NULL DEFAULT '[]',     -- JSON 数组
+  context     TEXT NOT NULL DEFAULT '[]',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  deleted_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_conv_user ON conversations(user_sub, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id          TEXT PRIMARY KEY,
+  conv_id     TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  role        TEXT NOT NULL,                  -- user | assistant
+  kind        TEXT NOT NULL DEFAULT 'text',   -- text | image_gen | batch_gen | attach | error
+  content     TEXT NOT NULL,
+  usage       TEXT,                           -- JSON
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_msg_conv ON messages(conv_id, created_at);
+
+CREATE TABLE IF NOT EXISTS conversation_attachments (
+  id          TEXT PRIMARY KEY,
+  conv_id     TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  asset_id    TEXT NOT NULL,
+  kind        TEXT NOT NULL,                  -- image | document | folder_item
+  summary     TEXT,
+  created_at  TEXT NOT NULL
+);
+
+-- 生成结果缓存（docs/14 算力最小化 #7）：同 prompt+参考图哈希 7 天内命中直接复用
+CREATE TABLE IF NOT EXISTS generation_cache (
+  id          TEXT PRIMARY KEY,
+  user_sub    TEXT NOT NULL,
+  capability  TEXT NOT NULL,                  -- image_sync
+  hash        TEXT NOT NULL,                  -- sha256(prompt + 参考图)
+  result      TEXT NOT NULL,                  -- JSON：asset_ids / urls / usage
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_gencache ON generation_cache(user_sub, capability, hash, created_at);
+

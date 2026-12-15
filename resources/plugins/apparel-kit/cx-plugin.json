@@ -1,0 +1,13 @@
+{
+  "format": "cx-plugin/v1",
+  "id": "apparel-kit",
+  "name": "服装工具包",
+  "version": "1.0.0",
+  "minAppVersion": "0.1.15",
+  "description": "服装：模特上身 / 平铺图 / SKU 批量",
+  "author": "DingYuChun",
+  "license": "MIT",
+  "homepage": "https://github.com/UGooTo/CanvasX",
+  "nodes": ["cx-nodes.json"],
+  "templates": ["cx-templates.json"]
+}

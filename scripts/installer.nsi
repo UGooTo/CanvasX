@@ -25,8 +25,8 @@ ShowUninstDetails show
 
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "CanvasX"
-VIAddVersionKey "CompanyName" "yuguding"
-VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 yuguding"
+VIAddVersionKey "CompanyName" "DingYuChun"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 DingYuChun"
 VIAddVersionKey "FileDescription" "CanvasX 电商批量出图工作台"
 VIAddVersionKey "FileVersion" "${VERSION}"
 
@@ -51,7 +51,7 @@ Section "CanvasX（必需）" SecMain
   WriteRegStr HKCU "Software\CanvasX" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CanvasX" "DisplayName" "CanvasX"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CanvasX" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CanvasX" "Publisher" "yuguding"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CanvasX" "Publisher" "DingYuChun"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CanvasX" "DisplayIcon" "$INSTDIR\canvasx-desktop.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CanvasX" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CanvasX" "NoModify" "1"

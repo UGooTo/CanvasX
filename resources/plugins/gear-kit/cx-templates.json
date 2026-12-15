@@ -1,0 +1,19 @@
+{
+  "format": "cx-templates/v1",
+  "templates": [
+    {
+      "id": "gear-listing",
+      "title": "3C 商品上架工作流",
+      "description": "白底 → 场景 → 卖点文案",
+      "nodes": [
+        { "ref": "n1", "nodeType": "gear-kit.white-bg", "x": 0, "y": 0, "params": { "mode": "纯白底" } },
+        { "ref": "n2", "nodeType": "gear-kit.scene", "x": 380, "y": 0, "params": { "scene": "桌面" } },
+        { "ref": "n3", "nodeType": "gear-kit.copy", "x": 760, "y": 0, "params": { "style": "五点描述" } }
+      ],
+      "edges": [
+        { "from": "n1", "to": "n2", "fromPort": "images", "toPort": "imgs" },
+        { "from": "n2", "to": "n3", "fromPort": "images", "toPort": "imgs" }
+      ]
+    }
+  ]
+}

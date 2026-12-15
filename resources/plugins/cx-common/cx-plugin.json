@@ -1,0 +1,13 @@
+{
+  "format": "cx-plugin/v1",
+  "id": "cx-common",
+  "name": "通用工具包",
+  "version": "1.0.0",
+  "minAppVersion": "0.1.17",
+  "description": "通用：文本翻译 / 反推提示词",
+  "author": "DingYuChun",
+  "license": "MIT",
+  "homepage": "https://github.com/UGooTo/CanvasX",
+  "nodes": ["cx-nodes.json"],
+  "templates": []
+}

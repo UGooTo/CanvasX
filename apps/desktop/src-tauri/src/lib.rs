@@ -4,16 +4,18 @@
 // 2) 端口由系统分配（127.0.0.1:0），不写死任何端口；
 // 3) 前端通过 IPC（cx_call）访问后端，渲染层不出现任何 URL / 端口；
 // 4) 退出时杀掉 sidecar，避免残留进程占端口。
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 static PORT: AtomicU16 = AtomicU16::new(0);
 static CHILD: Mutex<Option<Child>> = Mutex::new(None);
+/// 流式生成停止标志：前端点「停止」→ cx_chat_stop 置位 → 透传循环断开 TCP。
+static STREAM_STOP: AtomicBool = AtomicBool::new(false);
 
 /// 启动诊断日志：只记路径与判定结果，不含任何凭据。
 fn dlog(msg: &str) {
@@ -42,8 +44,15 @@ fn free_port() -> Option<u16> {
     TcpListener::bind(("127.0.0.1", 0)).ok().and_then(|l| l.local_addr().ok()).map(|a| a.port())
 }
 
-/// 定位 Python sidecar：安装布局优先，其次开发树。
-fn locate_runtime() -> (PathBuf, PathBuf) {
+/// sidecar 启动形态：自包含 exe（PyInstaller，成品）/ 开发态 python 脚本。
+enum Sidecar {
+    Exe(PathBuf),
+    Dev { py: PathBuf, script: PathBuf },
+}
+
+/// 定位 sidecar：优先 PyInstaller 自包含 exe（成品），其次开发态 python + run.py。
+fn locate_sidecar() -> Option<Sidecar> {
+    let exe_name = if cfg!(windows) { "canvasx-sidecar.exe" } else { "canvasx-sidecar" };
     let py_name = if cfg!(windows) { "python/pythonw.exe" } else { "python/bin/python3" };
     let mut bases: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
@@ -64,29 +73,44 @@ fn locate_runtime() -> (PathBuf, PathBuf) {
         bases.push(cwd);
     }
     for base in &bases {
+        // 1) 安装布局：runtime/canvasx-sidecar[.exe]（PyInstaller 自包含，成品首选）
+        let exe = base.join("runtime").join(exe_name);
+        if exe.exists() {
+            dlog(&format!("[sidecar] packaged exe={:?}", exe));
+            return Some(Sidecar::Exe(exe));
+        }
+        // 2) 开发布局：PyInstaller dist 产物
+        let dexe = base.join("apps").join("sidecar").join("dist").join(exe_name);
+        if dexe.exists() {
+            dlog(&format!("[sidecar] dev exe={:?}", dexe));
+            return Some(Sidecar::Exe(dexe));
+        }
+        // 3) 开发兜底：复制解释器 + run.py（tauri dev 未跑 PyInstaller 时）
         let py = base.join("runtime").join(py_name);
         let script = base.join("runtime").join("sidecar").join("run.py");
         if py.exists() && script.exists() {
-            dlog(&format!("[sidecar] packaged base={:?}", base));
-            return (py, script);
+            dlog(&format!("[sidecar] dev python base={:?}", base));
+            return Some(Sidecar::Dev { py, script });
         }
         let dpy = base.join(py_name);
         let dscript = base.join("apps").join("sidecar").join("run.py");
         if dpy.exists() && dscript.exists() {
-            dlog(&format!("[sidecar] dev base={:?}", base));
-            return (dpy, dscript);
+            dlog(&format!("[sidecar] dev python base={:?}", base));
+            return Some(Sidecar::Dev { py: dpy, script: dscript });
         }
     }
     dlog("[sidecar] runtime not found");
-    (PathBuf::from("pythonw.exe"), PathBuf::from("apps/sidecar/run.py"))
+    None
 }
 
 fn start_sidecar() {
-    let (py, script) = locate_runtime();
-    if !py.exists() || !script.exists() {
-        dlog("[sidecar] runtime missing, abort");
-        return;
-    }
+    let sc = match locate_sidecar() {
+        Some(s) => s,
+        None => {
+            dlog("[sidecar] runtime missing, abort");
+            return;
+        }
+    };
     let port = match free_port() {
         Some(p) => p,
         None => {
@@ -95,15 +119,25 @@ fn start_sidecar() {
         }
     };
     PORT.store(port, Ordering::SeqCst);
-    dlog(&format!("[sidecar] port={} py={:?}", port, py));
 
-    let workdir = script.parent().unwrap_or(&py).to_path_buf();
-    let mut cmd = Command::new(&py);
-    cmd.arg(&script)
-        .current_dir(workdir)
-        .stdin(Stdio::null())
-        // 不重定向 stdout/stderr：pythonw 无控制台时 stdio 为 None，run.py 会自动
-        // 改道到 %APPDATA%/CanvasX/sidecar.log（否则错误全被 /dev/null 吞掉，无法排障）
+    let mut cmd = match &sc {
+        Sidecar::Exe(exe) => {
+            dlog(&format!("[sidecar] exe={:?} port={}", exe, port));
+            let mut c = Command::new(exe);
+            // 自包含 exe 无需脚本参数，工作目录设到 exe 所在目录
+            c.current_dir(exe.parent().unwrap_or(exe));
+            c
+        }
+        Sidecar::Dev { py, script } => {
+            dlog(&format!("[sidecar] py={:?} port={}", py, port));
+            let mut c = Command::new(py);
+            c.arg(script).current_dir(script.parent().unwrap_or(py));
+            c
+        }
+    };
+    cmd.stdin(Stdio::null())
+        // 不重定向 stdout/stderr：无控制台时 stdio 为 None，run.py / frozen 入口会自动
+        // 改道到 %APPDATA%/CanvasX/sidecar.log（否则错误全被吞掉，无法排障）
         .env("CANVASX_SIDECAR_HOST", "127.0.0.1")
         .env("CANVASX_SIDECAR_PORT", port.to_string());
 
@@ -213,6 +247,119 @@ async fn cx_call(method: String, path: String, body: Option<String>) -> Result<S
         .map_err(|e| e.to_string())?
 }
 
+/// P2 流式透传：连 sidecar `/api/chat/stream`（SSE），逐块解析 `data:` 事件
+/// 经 Tauri Channel 推给前端（打字机渲染）。
+/// 三种退出路径：① 后端发完自然收尾；② 前端停止（cx_chat_stop 置位或 Channel 关闭）；
+/// ③ 读超时（上游断流，视为结束，避免永远挂住）。
+#[tauri::command]
+async fn cx_chat_stream(
+    payload: String,
+    on_chunk: tauri::ipc::Channel<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        STREAM_STOP.store(false, Ordering::SeqCst);
+        let port = PORT.load(Ordering::SeqCst);
+        if port == 0 {
+            return Err("sidecar 尚未就绪".to_string());
+        }
+        let deadline = Instant::now() + Duration::from_secs(120);
+        let mut stream = loop {
+            match TcpStream::connect(("127.0.0.1", port)) {
+                Ok(s) => break s,
+                Err(e) => {
+                    if STREAM_STOP.load(Ordering::SeqCst) || Instant::now() > deadline {
+                        return Err(format!("后端未就绪：{e}"));
+                    }
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+            }
+        };
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+        let req = format!(
+            "POST /api/chat/stream HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            payload.len(),
+            payload
+        );
+        stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+        stream.flush().ok();
+
+        let mut reader = std::io::BufReader::new(stream);
+        // 1) 读响应头（读超时=没数据可读 → 按 0 字节处理，循环自然退出）
+        let status: u16 = loop {
+            let got = reader
+                .fill_buf()
+                .map_err(|e| format!("读响应头失败：{e}"))?;
+            if got.is_empty() {
+                return Err("后端提前断开".to_string());
+            }
+            let pos = got
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+                .map(|i| i + 4);
+            if let Some(pos) = pos {
+                let head = String::from_utf8_lossy(&got[..pos]).to_string();
+                reader.consume(pos);
+                break head
+                    .lines()
+                    .next()
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
+            }
+            let n = got.len();
+            reader.consume(n);
+        };
+        if status >= 400 {
+            // 读完全部错误体，提取 detail 给人话
+            let mut rest = String::new();
+            let _ = reader.read_to_string(&mut rest);
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&rest) {
+                if let Some(d) = v.get("detail").and_then(|x| x.as_str()) {
+                    return Err(d.to_string());
+                }
+            }
+            return Err(format!("HTTP {status}"));
+        }
+        // 2) 读 SSE 事件：只取 `data:` 行原样推送（JSON 事件对象，前端自行解析）
+        //    stop 置位或 Channel 关闭 → 立即断流；TCP 断开后 sidecar 会落已生成部分。
+        'sse: loop {
+            if STREAM_STOP.load(Ordering::SeqCst) {
+                break 'sse;
+            }
+            let got = match reader.fill_buf() {
+                Ok(g) => g,
+                Err(_) => break 'sse, // 读超时/断开 → 结束本次流
+            };
+            if got.is_empty() {
+                break 'sse; // 后端正常收尾
+            }
+            let line_end = got.iter().position(|&b| b == b'\n').unwrap_or(got.len());
+            let got_len = got.len();
+            let line = String::from_utf8_lossy(&got[..line_end]).to_string();
+            reader.consume(line_end + usize::from(line_end < got_len));
+            if let Some(data) = line.strip_prefix("data:") {
+                let data = data.trim();
+                if !data.is_empty() && data != "[DONE]" {
+                    if on_chunk.send(data.to_string()).is_err() {
+                        // 前端已停止（Channel 关闭）→ 断流
+                        break 'sse;
+                    }
+                }
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// P2 停止生成：置位停止标志，让 cx_chat_stream 的透传循环尽快断开 TCP。
+/// （仅本进程内标志；若有多 webview 场景再按会话 id 区分。）
+#[tauri::command]
+fn cx_chat_stop() {
+    STREAM_STOP.store(true, Ordering::SeqCst);
+}
+
 fn b64decode(s: &str) -> Result<Vec<u8>, String> {
     let mut out = Vec::with_capacity(s.len() / 4 * 3);
     let mut buf: u32 = 0;
@@ -278,10 +425,37 @@ struct FileData {
 
 #[tauri::command]
 fn cx_read_file(path: String) -> Result<FileData, String> {
+    // P6 前置收紧（安全红线）：cx_read_file 是拖拽导入用的「任意路径读」，
+    // 若前端被注入即可借此读全盘。这里加两道闸：
+    //  1) 体积上限 64 MiB（拖入素材不可能更大，防读巨型文件/镜像/数据库）；
+    //  2) 拒绝敏感扩展名（凭据/代码/配置/密钥库/数据库/压缩包等），拖入素材只认媒体与常见文档。
+    const MAX_BYTES: u64 = 64 * 1024 * 1024;
+    const BLOCKED_EXT: &[&str] = &[
+        "pem", "key", "p12", "pfx", "crt", "cer", "der",          // 证书/密钥
+        "db", "sqlite", "sqlite3", "db3", "wal", "shm",            // 数据库（含本应用 canvasx.db）
+        "ps1", "bat", "cmd", "sh", "bash", "exe", "dll", "msi", "reg", "vbs", "js", "ts", "py",
+        "toml", "yaml", "yml", "json", "env", "ini", "conf", "cfg", "rdp", "kdbx",   // 配置/凭据/脚本/远程桌面
+        "zip", "7z", "rar", "tar", "gz", "iso",                    // 压缩包/镜像
+    ];
+
+    let path_obj = std::path::Path::new(&path);
+    let ext = path_obj
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if BLOCKED_EXT.contains(&ext.as_str()) {
+        return Err(format!("出于安全考虑，禁止读取 .{ext} 文件"));
+    }
+
+    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+    if meta.len() > MAX_BYTES {
+        return Err(format!("文件超过 {} MiB，禁止读取", MAX_BYTES / 1024 / 1024));
+    }
+
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-    let name = std::path::Path::new(&path)
+    let name = path_obj
         .file_name().and_then(|n| n.to_str()).unwrap_or("file").to_string();
-    let ext = std::path::Path::new(&path).extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     let mime = match ext.as_str() {
         "png" => "image/png", "jpg" | "jpeg" => "image/jpeg", "webp" => "image/webp",
         "gif" => "image/gif", "mp4" => "video/mp4", "webm" => "video/webm",
@@ -309,7 +483,7 @@ pub fn run() {
     let res = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .invoke_handler(tauri::generate_handler![
-            cx_boot, cx_call, cx_opened, cx_export_file, cx_read_file, open_external
+            cx_boot, cx_call, cx_chat_stream, cx_chat_stop, cx_opened, cx_export_file, cx_read_file, open_external
         ])
         .run(tauri::generate_context!());
 

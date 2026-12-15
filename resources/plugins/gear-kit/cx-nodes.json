@@ -1,0 +1,207 @@
+{
+  "format": "cx-nodes/v1",
+  "nodes": [
+    {
+      "type": "gear-kit.white-bg",
+      "title": "白底图/透明图",
+      "category": "电商/3C",
+      "description": "商品图标准化：白底 PNG / 透明底",
+      "icon": "◈",
+      "defaultSize": { "width": 340, "height": 300 },
+      "inputs": [
+        { "id": "imgs", "title": "商品图", "type": "media.image[]", "multiple": true }
+      ],
+      "outputs": [
+        { "id": "images", "title": "白底图", "type": "media.image[]" }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "mode": { "type": "string", "title": "模式", "enum": ["纯白底", "透明底"], "default": "纯白底" }
+        },
+        "required": ["mode"],
+        "additionalProperties": false
+      },
+      "executor": {
+        "type": "gateway",
+        "capability": "image_sync",
+        "promptTemplate": "将参考图处理为{{params.mode}}商品图，去除杂乱背景，边缘干净，光影自然，主体居中，商业摄影风格",
+        "outputPort": "images",
+        "fields": ["size", "count"]
+      },
+      "operations": [
+        {
+          "id": "generate",
+          "title": "生成白底图",
+          "kind": "execution",
+          "sideEffect": "paid",
+          "risk": "low",
+          "idempotency": "keyed",
+          "confirmation": "on-risk"
+        }
+      ]
+    },
+    {
+      "type": "gear-kit.scene",
+      "title": "场景图合成",
+      "category": "电商/3C",
+      "description": "产品放入场景，背景氛围合成",
+      "icon": "◈",
+      "defaultSize": { "width": 360, "height": 320 },
+      "inputs": [
+        { "id": "imgs", "title": "产品图", "type": "media.image[]", "multiple": true },
+        { "id": "text", "title": "场景描述", "type": "text" }
+      ],
+      "outputs": [
+        { "id": "images", "title": "场景图", "type": "media.image[]" }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "scene": { "type": "string", "title": "场景", "enum": ["桌面", "科技背景", "户外", "纯色氛围"], "default": "桌面" }
+        },
+        "required": ["scene"],
+        "additionalProperties": false
+      },
+      "executor": {
+        "type": "gateway",
+        "capability": "image_sync",
+        "promptTemplate": "将产品图放入{{params.scene}}场景，{{text}}，光影协调，透视自然，商业摄影质感，细节清晰",
+        "outputPort": "images",
+        "fields": ["size", "count"]
+      },
+      "operations": [
+        {
+          "id": "generate",
+          "title": "合成场景图",
+          "kind": "execution",
+          "sideEffect": "paid",
+          "risk": "medium",
+          "idempotency": "keyed",
+          "confirmation": "on-risk"
+        }
+      ]
+    },
+    {
+      "type": "gear-kit.copy",
+      "title": "卖点文案生成",
+      "category": "电商/3C",
+      "description": "标题 / 五点描述 / 参数卖点",
+      "icon": "◈",
+      "defaultSize": { "width": 360, "height": 320 },
+      "inputs": [
+        { "id": "text", "title": "卖点输入", "type": "text", "required": true },
+        { "id": "imgs", "title": "参考图", "type": "media.image[]", "multiple": true }
+      ],
+      "outputs": [
+        { "id": "text", "title": "文案", "type": "text" }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "style": { "type": "string", "title": "风格", "enum": ["电商标题", "五点描述", "详情页文案"], "default": "五点描述" }
+        },
+        "required": ["style"],
+        "additionalProperties": false
+      },
+      "executor": {
+        "type": "gateway",
+        "capability": "chat",
+        "promptTemplate": "为商品生成{{params.style}}，突出核心卖点，口语化、有转化力。商品信息：{{text}}",
+        "outputPort": "text",
+        "fields": []
+      },
+      "operations": [
+        {
+          "id": "generate",
+          "title": "生成文案",
+          "kind": "execution",
+          "sideEffect": "paid",
+          "risk": "low",
+          "idempotency": "keyed",
+          "confirmation": "on-risk"
+        }
+      ]
+    },
+    {
+      "type": "gear-kit.multisize",
+      "title": "主图多尺寸适配",
+      "category": "电商/3C",
+      "description": "1 张图 → 750/800/1000 等多尺寸",
+      "icon": "◈",
+      "defaultSize": { "width": 360, "height": 320 },
+      "inputs": [
+        { "id": "imgs", "title": "商品主图", "type": "media.image[]", "multiple": true }
+      ],
+      "outputs": [
+        { "id": "images", "title": "多尺寸图", "type": "media.image[]" }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "sizes": { "type": "string", "title": "尺寸组合", "enum": ["750+1000", "800+1000", "750+800+1000"], "default": "750+800+1000" }
+        },
+        "required": ["sizes"],
+        "additionalProperties": false
+      },
+      "executor": {
+        "type": "gateway",
+        "capability": "image_sync",
+        "promptTemplate": "将参考图商品主图按{{params.sizes}}像素规格生成多尺寸版本，保持主体居中与构图一致，边缘干净，各尺寸清晰锐利，商业摄影标准",
+        "outputPort": "images",
+        "fields": ["size", "count"]
+      },
+      "operations": [
+        {
+          "id": "generate",
+          "title": "生成多尺寸",
+          "kind": "execution",
+          "sideEffect": "paid",
+          "risk": "low",
+          "idempotency": "keyed",
+          "confirmation": "on-risk"
+        }
+      ]
+    },
+    {
+      "type": "gear-kit.upscale",
+      "title": "商品图高清超分",
+      "category": "电商/3C",
+      "description": "放大到 2K/4K 商用图",
+      "icon": "◈",
+      "defaultSize": { "width": 340, "height": 300 },
+      "inputs": [
+        { "id": "imgs", "title": "商品图", "type": "media.image[]", "multiple": true }
+      ],
+      "outputs": [
+        { "id": "images", "title": "高清图", "type": "media.image[]" }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "target": { "type": "string", "title": "目标分辨率", "enum": ["2K", "4K"], "default": "2K" }
+        },
+        "required": ["target"],
+        "additionalProperties": false
+      },
+      "executor": {
+        "type": "gateway",
+        "capability": "image_sync",
+        "promptTemplate": "将参考图商品图超分放大到{{params.target}}分辨率，锐化细节、增强质感、去噪去伪影，保持色彩与光影一致，商用高清标准",
+        "outputPort": "images",
+        "fields": ["size", "count"]
+      },
+      "operations": [
+        {
+          "id": "generate",
+          "title": "超分放大",
+          "kind": "execution",
+          "sideEffect": "paid",
+          "risk": "low",
+          "idempotency": "keyed",
+          "confirmation": "on-risk"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "format": "cx-plugin/v1",
+  "id": "gear-kit",
+  "name": "3C 数码工具包",
+  "version": "1.0.0",
+  "minAppVersion": "0.1.15",
+  "description": "3C 数码：白底图 / 场景合成 / 卖点文案",
+  "author": "DingYuChun",
+  "license": "MIT",
+  "homepage": "https://github.com/UGooTo/CanvasX",
+  "nodes": ["cx-nodes.json"],
+  "templates": ["cx-templates.json"]
+}

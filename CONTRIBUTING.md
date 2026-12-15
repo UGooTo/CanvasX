@@ -3,7 +3,7 @@
 ## 前提
 
 - 阅读并接受 `LICENSE`：本仓库为**个人免费、禁止商业用途**的源码可见许可
-- 你提交的任何代码将成为衍生作品，须保持相同许可证开源并署名 CanvasX / yuguding
+- 你提交的任何代码将成为衍生作品，须保持相同许可证开源并署名 CanvasX / DingYuChun
 - 请勿提交任何真实凭据（API Key、密码、token、cookie）
 
 ## 开发约定
@@ -15,6 +15,8 @@
 | 桌面壳 | Tauri 2，Rust 端只做进程管理与系统能力，不写业务逻辑 |
 | 数据库 | 所有 schema 变更写入 `apps/sidecar/canvasx/db/schema.sql`，禁止运行时隐式建表 |
 | 凭据 | 只用环境变量 / 系统钥匙串；`.env` 永不提交 |
+| 文档 | 功能变更同步 `docs/`；**整数版升级（V1.0→V2.0，V1.01 不算）必须更新 `docs/13-操作手册.md`**，构建前 `scripts/sync-manual.mjs` 会同步进应用内《一分钟上手指南》 |
+| 图标 | 应用图标由 `scripts/make-circular-icon.py` 生成（圆形）；方形母版保留为 `icon-square.png` |
 
 ## 提交流程
 

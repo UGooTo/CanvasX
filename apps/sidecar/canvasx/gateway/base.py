@@ -65,6 +65,15 @@ class GatewayResult:
     raw: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass
+class StreamEvent:
+    """流式分块事件：delta=增量文本，done=结束（带 usage），error=出错。"""
+    delta: str = ""
+    done: bool = False
+    usage: dict[str, Any] = field(default_factory=dict)
+    error: str = ""
+
+
 @dataclass(frozen=True)
 class GatewayContext:
     """一次调用的凭据与连接参数。api_key 只存在于内存，绝不入库。"""

@@ -1,8 +1,8 @@
 [package]
 name = "canvasx-desktop"
-version = "0.1.0"
+version = "0.1.23"
 description = "CanvasX - 电商批量产品图与详情图生成桌面应用"
-authors = ["yuguding"]
+authors = ["DingYuChun"]
 edition = "2021"
 rust-version = "1.77"
 

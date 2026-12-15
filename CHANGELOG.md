@@ -1,8 +1,154 @@
 # Changelog
 
+## 0.1.15 (2026-12-14) — 电商插件包（P5）：三包九节点
+
+- **内置电商插件包**（`resources/plugins/`，随安装包分发）：
+  - `sticker-kit`（贴纸）：`design-gen` 设计稿生成 / `dieline` 刀版线 / `white-ink` 白墨版，模板 `sticker-flow`（卖点 → 设计稿 → 白墨版）
+  - `gear-kit`（3C 数码）：`white-bg` 白底图 / `scene` 场景合成 / `copy` 卖点文案，模板 `gear-listing`（白底 → 场景 → 文案）
+  - `apparel-kit`（服装）：`on-model` 模特上身 / `flatlay` 平铺图 / `sku-batch` SKU 颜色批量，模板 `apparel-detail`（上身 → 平铺 → 批量）
+  - 每个节点 `gateway` 执行器 + 提示词模板 + `sideEffect=paid` + `confirmation=on-risk`；端口统一用 `media.image[]` + `multiple` 保证模板连线数组→数组同型全兼容
+- **后端端点**（`api/plugins.py`）：
+  - `GET /plugins/builtin`：列内置三包清单 + 各自 validate 结果（在 `/plugins/{plugin_id}` 之前，避免路由遮蔽）
+  - `POST /plugins/install-builtin/{id}`：读包 → 重校验 → 安装（须页面确认）
+- **前端**（`PluginsPage.tsx` 新增 `BuiltinPanel`）：插件列表顶部「内置电商插件」区，三包一键安装，已装显示徽标
+- 测试：`tests/test_plugins_p5.py` 38 例全过（三包 validate/install/registry 9 节点 3 模板/模板连线/卸载）；全套插件 9+8+17+12+16+38=100 例全过，地基 12 项全过，OpenAPI 接口 64→66
+- 发布：x64 NSIS 安装包（20.40 MiB），SHA256 f654b21d7c2bd54c44b139864228692defc3f51764dc0c25cbc429bda3c58f6a
+
+## 0.1.14 (2026-12-14) — 开发者中心（P4）：表单向导 + 开发简报
+
+- **后端 dev 端点**（`apps/sidecar/canvasx/api/plugins.py`）：
+  - `POST /plugins/dev/scaffold`：填插件 id/名称/分类/节点（标题、描述、能力、提示词模板）→ 生成 `cx-plugin.json` / `cx-nodes.json` / `cx-templates.json` 三件套 → 自动 `validate` → 返回 checks 与 digest（不落盘、不安装）
+  - `POST /plugins/dev/bundle`：把一组文件导出为单个 JSON 包（供复制/存档/分享），不安装、不执行
+  - `GET /plugins/dev/docs` 的 `appVersion` 与 `_STARTER` 里的 `minAppVersion` 改为引用 `APP_VERSION`（发版不再漏改）
+- **前端开发者中心**（`apps/web/src/plugins/DevWizard.tsx`，新）：
+  - Harness 卡片（eyebrow `WORKBUDDY × CANVAS · 插件开发`、标题、能力胶囊「读规范 · 生成源码 · 校验修复 · 确认安装」、安全提示）
+  - 表单向导：插件信息 + 节点编辑器（type 后缀 / 标题 / 描述 / 能力 / 提示词模板）→「生成并校验」→ checks 展示 →「安装插件（需确认）」
+  - 「复制开发简报」：把 guide + starterFiles + 当前需求拼成一段文本，交外部 WorkBuddy 生成插件包后回贴导入
+- **插件页接入**：`PluginsPage` 新增「开发者中心」入口 view
+- 测试：`tests/test_plugins_p4.py` 16 例全过（scaffold 三件套/命名空间/非法 id 拒绝/bundle/安装进 registry/卸载）；全套插件 9+8+17+12+16=62 例全过，地基 12 项全过，OpenAPI 接口 62→64
+- 发布：x64 NSIS 安装包，SHA256 d129f48449575a08be8f20abfeea1376b9f63fac75ae39e602f739fda9c77801
+
+## 0.1.13 (2026-12-14) — 插件页 UI（P3）：四状态分组 + 启停/卸载回滚/导入校验
+
+- **插件管理页**（`apps/web/src/pages/PluginsPage.tsx`）：active/disabled/incompatible/missing 四状态分组展示，启停开关（`/plugins/{id}/enabled` 后刷新注册表），详情展开（节点/模板清单、版本历史、回滚），卸载二次确认（保留数据/彻底清除），导入校验面板（选目录 → validate → checks → install），开发文档入口（Markdown 渲染），错误详情 500 字截断
+- 测试：9+8+17+12=46 例全过，地基 12 项全过
+- 发布：x64 NSIS 安装包（20.39 MiB），SHA256 c25944f5c000a4bc5d0cd61e04aa26b11851150bacf44500ec8172f4124cca74
+
+## 0.1.12 (2026-12-14) — 插件注册表 + 画布接入（P2）
+
+- **注册表**（`plugins/registry.py`）：enabled 插件节点/模板合并快照 + 内存缓存 + rev 失效；`GET /plugins/registry`（ETag / 304）
+- **前端**（`plugins/registry.ts`、`graph.ts` 的 `specOf`）：内置+插件节点合并查询；插件节点复用通用 `CardNode`；`promptTemplate` 走 gateway 执行器；付费操作运行前确认；模板一键铺画布（`templateToGraph` → `/canvases/import`）
+- 节点菜单新增「插件」分类；插件缺失只读占位（数据保留）
+- 测试：`tests/test_plugins_p2.py` 12 例全过
+- 发布：x64 NSIS 安装包（20.39 MiB），SHA256 bd35a77c30800e09fbde63c4b9b798eba0cdc8e6f659b4b063a6ee22ea709bb2
+
+## 0.1.11 (2026-12-14) — 插件校验与存储（P1）
+
+- **校验器补齐**（`plugins/validate.py`）：params JSON Schema 子集、promptTemplate 占位符、executor 输出端口/能力、operations 付费确认、模板（nodeType 已知/ref 唯一/连线不悬空/端口兼容）
+- **存储层**（`plugins/store.py`）：install（validate → sha256 → minAppVersion → staging 原子改名 → SQLite 事务）、set_enabled、uninstall（missing 墓碑/真删）、rollback、plugin_data 按 user_sub 隔离
+- **端点**（`api/plugins.py`）：validate/install/list/detail/enabled/uninstall/rollback/data/dev/docs
+- 测试：8 + 17 例全过，地基 12 项（OpenAPI 52→61）
+- 发布：x64 NSIS 安装包（20.38 MiB）
+
+## 0.1.10 (2026-12-14) — 插件 P0 + 许可协议/指南按钮精修
+
+- **插件体系 P0 落地**（协议 + 存储，未接画布）：
+  - `apps/sidecar/canvasx/plugins/models.py`：`cx-plugin/v1` 全套 Pydantic 模型（Manifest / NodeDef / Port / GatewayExecutor / Operation / 节点与模板清单），与 `docs/12` 第 3 节逐条一致
+  - `plugins/validate.py`：校验器（文件数体积 / 扩展名白名单 / 路径分段 / 清单格式 / type 命名空间 + 凭据键名与 URL 两条附加校验），纯函数不落盘
+  - `db/schema.sql`：新增 6 张表（plugins / plugin_nodes / plugin_templates / plugin_versions / plugin_data / plugin_audit），建表幂等、旧库无损
+  - `tests/fixtures/plugins/sticker-kit/`：黄金样例包（1 节点 1 模板）；`tests/test_plugins.py`：9 例全过
+- **许可协议排版**：正文 10pt→8.5pt、标题 15pt→12pt（整体再缩约 15%），删除全部横插线，章节标题 9pt 加粗、章节间留白
+- **指南按钮**：字体 12→15px 加粗居中，默认即浅色主题框（accent-soft 底 + accent 边），悬停反色保留
+- 发布：x64 NSIS 安装包（20.38 MiB），SHA256 d0d79e2c5699757c506bcff7cf202b599231cc7a8a46f5f24f0b3c17eb513a5f
+
+## 0.1.9 (2026-12-14) — 圆形图标 + 应用内操作手册
+
+- **应用图标改圆形**：`scripts/make-circular-icon.py` 以方形母版生成圆形遮罩（边缘抗锯齿），输出 icon.png / icon.ico / icon.icns；方形母版保留为 `icon-square.png` 便于回退
+- **《一分钟上手指南》进 UI**：侧边栏「设置」下方新增入口，点击打开文档窗口（无遮罩浮动窗），支持最小化（收为左下角胶囊，点击还原）、最大化/还原（双击标题栏或 F11）、关闭（Esc）、拖动标题栏、8 向拖边缩放
+- **操作手册并入画布说明**：`docs/10` 的「一分钟上手 / 循环语义 / 能力边界 / 排障」并入 `docs/13`（新增第 0 章与 4.0、4.11），`docs/10` 转为历史存档
+- **手册随构建进前端**：`scripts/sync-manual.mjs` 在 `predev`/`prebuild` 自动把 `docs/13` 同步为 `apps/web/src/content/manual.md`，窗口内经轻量 Markdown 渲染（无 dangerouslySetInnerHTML）
+- **维护约定**：整数版升级（V1.0→V2.0，V1.01 不算）必须补充新功能说明并更新 `docs/13`，重新构建即同步到应用内
+- 发布：x64 NSIS 安装包（20.38 MiB），SHA256 2810127849dba2c6621596b93903acc3162c844d7d6a761e0537e3cc3fd3ec31
+
+## 0.1.8 (2026-12-14) — 平台规格改三列网格
+
+- **平台规格布局压缩**：8 个平台框由「一行一个」改为「一行三列」网格（<1180px 两列、<780px 单列），整块高度约降到原来 1/3
+- 框内规格卡同步紧凑化：内嵌卡片内边距 10px、尺寸字号 14px、允许 140px 起两列换行
+- 平台名与切换按钮同行左右分置，字号/内边距相应收窄，不挤压换行
+- 发布：x64 NSIS 安装包（20.36 MiB），SHA256 e4c3dd6cdb5c9f9c216fcb2d720824827b810c389258f5f3a34b2590de756ad1
+
+## 0.1.7 (2026-12-14) — 平台规格 UI 精修
+
+- **平台规格分组重排**：8 大平台各自独立卡片框，平台名 + 「商品主图 / 详情图」切换按钮内嵌于框内，两组尺寸规则互不影响、各自记忆选中状态
+- **标题边距优化**：section 标题与内容、分组间距拉开（标题下 16px、分组间 16px），不再拥挤
+- 空分类兜底：平台内某分类无预设时显示占位提示
+- 发布：x64 NSIS 安装包（20.36 MiB），SHA256 d3e00d769235f3562e873a899f6b5f83806c1fdb2c0823efa7abbe7a66766e96
+
+## 0.1.6 (2026-12-13) — 安装修复 + P2-B + P3 外围
+
+- **修复安装报错**：旧版 sidecar（`pythonw.exe`）残留锁住 `_asyncio.pyd` 导致覆盖安装失败。新增 NSIS 钩子（`nsis/hooks.nsh`，`installerHooks`），安装/卸载前强制结束残留的 CanvasX sidecar 进程
+- **sticky 6 色**：便签支持 6 种底色（黄/玫红/橙/绿/蓝/紫），色块点选切换，节点整体配色联动
+- **junction 汇聚/分支 hub**：转接点支持「汇聚（多入一出）/ 分支（一入多出）」两种模式一键切换；`connectionMode=loose` 配合端口校验（非 multiple 输入端口仍守「单值仅一入」红线）
+- **LLM 输出模式**：LLM/DeepSeek 节点支持 `text | list` 输出模式，list 模式自动解析 markdown/逗号/制表符分隔文本为多维表格（`parseTable`）
+- **table 全屏编辑**：多维表格节点点「全屏编辑」进入独立编辑界面，支持列增删、行增删、单元格编辑，节点内实时预览（MiniTable）
+- **列表页**：卡片 4:3 封面缩略图（保存时自动 toPng 生成 viewport 快照）；体积显示（KB/MB 一位小数）；「帮助 / 云端画布」入口；归属筛选（全部/我的/协作）
+- **工具条 + 状态条**：顶部工具栏新增「分享」骨架、缩放比例显示；底部状态条（节点/连线数、选中数、缩放、保存状态/时间）
+- 发布：x64 NSIS 安装包（20.36 MiB），SHA256 9366ea32ba09c36d901fc39bdd2434878276f19bc6f21ebd100f2f9152f86077
+
+## 0.1.5 (2026-12-13) — P2 生成契约 + 品牌统一 + 资产库精修
+
+- **建卡契约校验**：运行前校验模型必选 / 尺寸格式（宽x高）/ 每项张数 1-4，违规直接报「契约校验未通过」不发起请求
+- **参数面板全套字段**：模型、尺寸、每项张数、负向提示词、随机种子（可复现）、画质（standard/hd）、风格；视频协议族加时长/画面比例/分辨率/帧率；音频加时长；LLM 加 JSON 透传
+- **generation 溯源**：每次运行落一条记录（requestId / 模型 / 全套参数 / 最终提示词 / 结果图 / taskId / 时间 / 错误），随画布持久化
+- **一键复现**：历史记录可展开查看详情，「复现（回填参数）」或「复现并运行」同参重跑（不回灌上游节点，守红线）
+- **历史缩略图条**：节点内与右侧检查器均可点选历次生成结果回看，当前项高亮
+- **品牌统一**：安装包/应用图标（icon.ico/icns/png）+ 窗口内 logo 全部换为 DingYuChun 品牌 logo（白底 + 黑 + 品牌红 #E71438，纯标准库 PNG 解码/缩放/编码生成）
+- **NSIS 侧栏图重做**：画布概念（3 节点卡片 + 连线 + 端口 + 网格点 + 底部品牌红条）
+- **安装包图标**：`nsis.installerIcon` 使用品牌 icon.ico
+- **协议字号修复**：许可协议正文 10pt、标题 15pt（1.5 倍，不再过大）
+- **所有权署名**：所有 yuguding → DingYuChun（含 LICENSE/Cargo.toml/版权串/文档）
+- **资产库**：音色下的「电商素材源」外链全部移入「电商素材」分类；平台图片规格按「商品主图 / 详情图」切换展示（详情图显示 790 × ≥2000 等固定宽+可调高）；我的资产库新增「电商专类」筛选（电商模板可收藏，sourceKey 幂等）
+- 发布：x64 NSIS 安装包（20.35 MiB），SHA256 5ce24abb4b037382b8b8e94fed03acd07561ec91e449e7b1b9bbd358b4a502a2
+
+## 0.1.4 (2026-12-13) — 画布精修 + 电商素材 + 安装包专业化
+
+- 8px 网格吸附：节点拖动/缩放自动吸附 8px 网格（React Flow snapToGrid）
+- 6 参考线：拖动时与兄弟节点左/中/右、上/中/下对齐（4px 阈值），对齐线实时渲染（ViewportPortal）；按住 Alt 临时禁用吸附
+- 节点改尺寸：卡片节点右下角拖拽缩放（NodeResizer，最小 200×120）
+- 节点稳定编号：每个节点固定分配 G-XXXXXXXX 徽标编号（djb2 哈希 + 冲突后缀），移动/改名不变
+- 撤销一致性：文本/参数编辑纳入撤销历史（同次编辑会话 300ms 合并，Ctrl+Z 覆盖）
+- viewport 持久化：画布平移/缩放状态随 canvas 保存（PUT/GET viewport），scale 保留 4 位小数
+- 显式 z 序：新节点 zIndex = 当前最大 z+1（替换数组序）
+- 在线资产库新增「电商素材」分类（音色之后）：5 个提示词模板 + 17 个平台图片规格，一键「发到画布」（`{{var}}` → `【var】` 占位）
+- 安装包专业化：NSIS 品牌横幅/侧栏图（品牌红 #E71438）、许可协议页（RTF）、安装模式选择（标准用户/所有用户，MultiUser 提权）、开始菜单文件夹「CanvasX」、安装语言选择
+- 发布：x64 NSIS 安装包（20.31 MiB），SHA256 5f8e98967a930228d11edc505b4782b77f39f4d5af8272db2bc14f22de32c334
+
+## 0.1.3 (2026-12-13) — 画布交互：三工具态 + 切线/删线 + 缩放参数
+
+- 三工具态：选择 / 框选 / 抓手 切换按钮（高亮当前工具）
+  - 选择：拖节点 / 拖连线
+  - 框选：拖动空白处框选（AABB 相交，与总纲一致）
+  - 抓手：左键拖平移画布；**抓手下 Ctrl 拖 = 临时框选**
+- 空格临时平移（任意工具态，按住空格即抓手）；画布指针随工具态切换（grab / crosshair）
+- 连线删除双入口：**Shift+左键拖划切断**（红色虚线预览、一划多切）+ **双击连线删除**
+- 缩放范围 0.2–2.5 → **0.1–4.0**；平移/缩放结束后 zoom 收敛 4 位小数（防浮点漂移）
+- 发布：x64 NSIS 安装包（20.30 MiB），SHA256 cce7f02108bae36b661125e138fd7f83eb216e6d3a0fec7b42542c6849ab890f
+
+## 0.1.2 (2026-12-13) — 画布 P0 三项 + 在线音色库
+
+- 画布端口校验 UI 收尾：所有端口悬停/连线浮出类型标签；连线被拒红色 alert 横幅（role=alert）+ 拖线时不合规目标端口不响应（isValidConnection）
+- 生成链路接上游：图生图参考图收集（upstreamImages）→ `/invoke(/async)` 的 images 参数 → 网关组装（url 直传 / b64_json）；taskId 落盘后刷新不重提（防重复计费）；queued 状态全链路（节点徽标/按钮/任务队列）
+- 快捷键面板：打开自动聚焦关闭按钮；Ctrl/⌘+A 全选
+- 在线音色库（新增）：22 条 Edge TTS 公开音色目录（kind=voice + 性别/年龄/语言元数据）；试听合成端点（24h 缓存、Range/206）；性别/年龄筛选；VoiceAssetCard（30 装饰波形柱、试听互斥、preload=none）；收藏落「音频」组；「发到画布」落 500×180 音频节点
+- sidecar 依赖新增 edge-tts>=7.0（随包分发，试听需联网，离线可重试）
+- 发布：x64 NSIS 安装包（20.29 MiB），SHA256 7ff0642a393947ab7cbcce096710ee48f03cc399522bd9ac75fd568f0d62c4a3
+
+## 0.1.1 (2026-12-12) — React #185 修复
+（略）
+
 ## 0.1.0 (2026-12-10) — 地基跑通
 
-- 建立 CanvasX 工程（作者 yuguding），开源仓库 https://github.com/UGooTo/CanvasX
+- 建立 CanvasX 工程（作者 DingYuChun），开源仓库 https://github.com/UGooTo/CanvasX
 - 技术选型定稿：Tauri 2 (Rust) + React 19 + TS + Python 3.13 sidecar + SQLite(WAL)
 - Casdoor：新建 `canvasx-desktop` Desktop 应用（PKCE / `tokenEndpointAuthMethod=none`）
 - 统一模型网关：实测中转站 286 个模型、9 大协议族，落地能力路由 + 适配器

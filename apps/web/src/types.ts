@@ -49,7 +49,7 @@ export interface ApiSetting {
   has_key: boolean
   key_hint: string
   mode: string
-  bindings: { image: string; chat: string; video: string }
+  bindings: { image: string; chat: string; video: string; vision: string }
   default_base_url: string
 }
 
@@ -59,4 +59,26 @@ export type Page =
   | 'assets-mine' | 'assets-online'
   | 'workspace-canvas' | 'vip'
   | 'plugins'
+  | 'chat'
   | 'settings'
+
+/** AI 对话中心（docs/14） */
+export type ChatMode = 'text' | 'image' | 'batch'
+export interface Conversation {
+  id: string; title: string; mode: ChatMode; expert: string; skills: string
+  created_at: string; updated_at: string
+}
+export interface ChatMessage {
+  id: string; role: 'user' | 'assistant'; kind: string; content: string; usage: string | null; created_at: string
+}
+
+/** P3 专家 / 技能 / 附件 */
+export interface Expert {
+  id: string; name: string; emoji: string; mode: ChatMode; skills: string[]; system: string
+}
+export interface Skill {
+  id: string; name: string; desc: string; perm: 'none' | 'image_gen' | 'batch_gen' | 'file_read'; system: string
+}
+export interface ChatAttachment {
+  id: string; kind: 'image' | 'document'; name: string; mime: string; summary: string | null; created_at: string
+}

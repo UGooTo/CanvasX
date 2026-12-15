@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { api } from '../api/client'
+import { api, shell } from '../api/client'
 import CanvasWorkspace from '../canvas/CanvasWorkspace'
 import ErrorBoundary from '../ui/ErrorBoundary'
+import { loadRegistry, pluginTemplates } from '../plugins/registry'
+import { templateToGraph } from '../canvas/graph'
 
 type CanvasMeta = {
   id: string; title: string; groupId: string | null
   createdAt: number; updatedAt: number; cardCount: number; bytes: number
-  deletedAt?: number
+  deletedAt?: number; cover?: string; owner?: string
 }
 type Group = { id: string; name: string; order: number }
 
@@ -21,22 +23,56 @@ function rel(ts: number) {
   return `${Math.floor(h / 24)} 天前`
 }
 
+/** 体积格式化：一位小数 MB，小于 1MB 显示 KB */
+function fmtBytes(b: number) {
+  if (!b) return '0 KB'
+  if (b < 1024) return `${b} B`
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`
+  return `${(b / 1024 / 1024).toFixed(1)} MB`
+}
+
 export default function CanvasListPage() {
   const [canvases, setCanvases] = useState<CanvasMeta[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [filter, setFilter] = useState<string>('all') // all | groupId
+  const [ownerFilter, setOwnerFilter] = useState<'all' | 'mine' | 'shared'>('all')
   const [sort, setSort] = useState<'updated' | 'name'>('updated')
   const [open, setOpen] = useState<CanvasMeta | null>(null)
   const [busy, setBusy] = useState(false)
   const [showTrash, setShowTrash] = useState(false)
   const [trash, setTrash] = useState<CanvasMeta[]>([])
   const importRef = useRef<HTMLInputElement>(null)
+  const [templates, setTemplates] = useState<ReturnType<typeof pluginTemplates>>([])
 
   const load = useCallback(async () => {
     const r = await api.get<{ canvases: CanvasMeta[]; groups: Group[] }>(`/canvases?sort=${sort}`)
     setCanvases(r.canvases); setGroups(r.groups)
   }, [sort])
   useEffect(() => { void load() }, [load])
+
+  /* 插件模板（P2）：加载 enabled 插件模板，供「从模板新建」铺画布 */
+  useEffect(() => {
+    let alive = true
+    loadRegistry().then(() => { if (alive) setTemplates(pluginTemplates()) }).catch(() => { if (alive) setTemplates([]) })
+    return () => { alive = false }
+  }, [])
+
+  /* 从插件模板新建画布：模板 → nodes/edges → /canvases/import */
+  const createFromTemplate = async (tplId: string) => {
+    const t = templates.find(x => x.id === tplId)
+    if (!t) return
+    setBusy(true)
+    try {
+      const { nodes, edges } = templateToGraph(t)
+      const c = await api.post<CanvasMeta>('/canvases/import', {
+        title: t.title || '插件模板', nodes, edges, viewport: { x: 0, y: 0, scale: 1 },
+      })
+      await load()
+      setOpen(c)
+    } catch (e) {
+      window.alert(`模板铺画布失败：${(e as Error).message || e}`)
+    } finally { setBusy(false) }
+  }
 
   const loadTrash = useCallback(async () => {
     const r = await api.get<{ canvases: CanvasMeta[] }>('/canvases/trash')
@@ -127,7 +163,8 @@ export default function CanvasListPage() {
     await load()
   }
 
-  const visible = filter === 'all' ? canvases : canvases.filter(c => c.groupId === filter)
+  const visible = (filter === 'all' ? canvases : canvases.filter(c => c.groupId === filter))
+    .filter(c => ownerFilter === 'all' ? true : (c.owner || 'mine') === ownerFilter)
 
   if (showTrash) {
     return (
@@ -175,11 +212,20 @@ export default function CanvasListPage() {
           <div className="muted small">管理画布，让生成成果归档在一个可检索空间。</div>
         </div>
         <div className="row tight">
+          <button className="btn" onClick={() => void shell.open('https://github.com/UGooTo/CanvasX')}>帮助</button>
+          <button className="btn" onClick={() => { setOwnerFilter('shared'); window.alert('云端画布尚未接入账本，接入后此处显示协作画布。') }}>☁ 云端画布</button>
           <button className="btn" onClick={() => { setShowTrash(false); void load() }}>{showTrash ? '返回画布' : '全部画布'}</button>
           <button className="btn" onClick={() => { setShowTrash(true); void loadTrash() }}>回收站</button>
           <button className="btn" onClick={() => importRef.current?.click()}>导入画布</button>
           <input ref={importRef} type="file" accept=".json" style={{ display: 'none' }}
             onChange={e => { const f = e.target.files?.[0]; if (f) void importCanvas(f); e.target.value = '' }} />
+          {templates.length > 0 && (
+            <select className="select" style={{ padding: '6px 8px' }} value=""
+              onChange={e => { const v = e.target.value; if (v) void createFromTemplate(v) }}>
+              <option value="">▤ 从插件模板新建…</option>
+              {templates.map(t => <option key={t.id} value={t.id}>{t.title || t.id}</option>)}
+            </select>
+          )}
           <button className="btn btn-primary" disabled={busy} onClick={() => void create()}>＋ 新建画布</button>
         </div>
       </div>
@@ -196,6 +242,10 @@ export default function CanvasListPage() {
         ))}
         <button className="gchip add" onClick={() => void createGroup()}>＋ 新建分组</button>
         <span className="spacer" />
+        <button className={`gchip ${ownerFilter === 'all' ? 'on' : ''}`} onClick={() => setOwnerFilter('all')}>全部归属</button>
+        <button className={`gchip ${ownerFilter === 'mine' ? 'on' : ''}`} onClick={() => setOwnerFilter('mine')}>我的</button>
+        <button className={`gchip ${ownerFilter === 'shared' ? 'on' : ''}`} onClick={() => setOwnerFilter('shared')}>协作</button>
+        <span className="spacer" />
         <button className={`btn ${sort === 'updated' ? 'btn-primary' : ''}`} onClick={() => setSort('updated')}>按时间</button>
         <button className={`btn ${sort === 'name' ? 'btn-primary' : ''}`} onClick={() => setSort('name')}>按名称</button>
       </div>
@@ -204,10 +254,12 @@ export default function CanvasListPage() {
         {visible.map(c => (
           <div className="asset-card canvas-card" key={c.id} onClick={() => setOpen(c)}>
             <div className="card-preview">
-              <div className="card-preview-empty">◇</div>
+              {c.cover
+                ? <img src={c.cover} alt="" className="card-cover" loading="lazy" />
+                : <div className="card-preview-empty">◇</div>}
             </div>
             <div className="card-title">{c.title}</div>
-            <div className="muted small">{c.cardCount} 个节点 · {rel(c.updatedAt)}</div>
+            <div className="muted small">{c.cardCount} 个节点 · {fmtBytes(c.bytes)} · {rel(c.updatedAt)}</div>
             <div className="card-foot" onClick={e => e.stopPropagation()}>
               <select className="select" style={{ flex: 1, minWidth: 0, padding: '4px 8px', fontSize: 12 }} value={c.groupId || ''}
                 onChange={e => void move(c, e.target.value || null)}>

@@ -10,7 +10,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from ..auth import UserCtx, build_authorize_url, current_user, exchange_code, generate_pkce, is_dev, verify_token
@@ -80,7 +80,7 @@ async def debug_log(body: DebugLogIn):
 async def health(request: Request):
     s: Settings = get_settings()
     return {
-        "app": "CanvasX", "version": "0.1.0", "author": "yuguding",
+        "app": "CanvasX", "version": "0.1.0", "author": "DingYuChun",
         "dev_mode": s.dev_mode, "provider_locked": s.provider_locked,
         "worker": bool(state(request).worker), "db": str(s.db_path),
     }
@@ -369,6 +369,7 @@ class InvokeIn(BaseModel):
     capability: str = Capability.CHAT.value
     prompt: str = ""
     params: dict[str, Any] = Field(default_factory=dict)
+    images: list[str] = Field(default_factory=list)  # 图生图：参考图 URL/dataURL（上游 images 参数）
 
 
 @router.post("/invoke")
@@ -377,7 +378,7 @@ async def invoke(body: InvokeIn, request: Request, user: UserCtx = Depends(curre
     gw = UnifiedGateway(st.s)
     res = await gw.invoke(
         GatewayRequest(capability=Capability(body.capability), model=body.model,
-                       prompt=body.prompt, params=body.params),
+                       prompt=body.prompt, params=body.params, images=body.images),
         st.ctx(),
     )
     if res.ok:
@@ -392,6 +393,7 @@ class AsyncSubmitIn(BaseModel):
     capability: str = Capability.IMAGE_ASYNC.value
     prompt: str = ""
     params: dict[str, Any] = Field(default_factory=dict)
+    images: list[str] = Field(default_factory=list)  # 图生视频/首尾帧等参考图
 
 
 @router.post("/invoke/async")
@@ -403,7 +405,7 @@ async def invoke_async(body: AsyncSubmitIn, request: Request, user: UserCtx = De
     gw = UnifiedGateway(st.s)
     res = await gw.submit(
         GatewayRequest(capability=Capability(body.capability), model=body.model,
-                       prompt=body.prompt, params=body.params),
+                       prompt=body.prompt, params=body.params, images=body.images),
         st.ctx(),
     )
     if not res.ok:
@@ -527,7 +529,8 @@ def _hint(k: str) -> str:
 def _bindings() -> dict[str, str]:
     rows = fetchall("SELECT key,value FROM settings WHERE key LIKE 'model.%'")
     got = {r["key"][6:]: r["value"] for r in rows}
-    return {"image": got.get("image", ""), "chat": got.get("chat", ""), "video": got.get("video", "")}
+    return {"image": got.get("image", ""), "chat": got.get("chat", ""),
+            "video": got.get("video", ""), "vision": got.get("vision", "")}
 
 
 async def _probe(st: AppState) -> tuple[bool, str, list[str]]:
@@ -585,13 +588,14 @@ class BindingsIn(BaseModel):
     image: str = ""
     chat: str = ""
     video: str = ""
+    vision: str = ""
 
 
 @router.post("/settings/models")
 async def set_bindings(body: BindingsIn, user: UserCtx = Depends(current_user)):
     t = now()
     with db() as c:
-        for k, v in (("image", body.image), ("chat", body.chat), ("video", body.video)):
+        for k, v in (("image", body.image), ("chat", body.chat), ("video", body.video), ("vision", body.vision)):
             if v:
                 c.execute("INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) "
                           "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
@@ -671,6 +675,7 @@ async def delete_asset(asset_id: str, user: UserCtx = Depends(current_user)):
 @router.get("/online-assets/catalog")
 async def online_catalog(request: Request, user: UserCtx = Depends(current_user),
                          kind: str = "", category: str = "", q: str = "",
+                         voiceGender: str = "", voiceAge: str = "",
                          offset: int = 0, limit: int = 48):
     """在线资产库目录（metadata-only，不含图片）。过滤下推到本层，不做前端全量拉取。"""
     from ..config import RESOURCE_DIR
@@ -690,10 +695,16 @@ async def online_catalog(request: Request, user: UserCtx = Depends(current_user)
         assets = [a for a in assets if a.get("kind") == kind]
     if category:
         assets = [a for a in assets if a.get("category") == category]
+    # 音色筛选：精确等值，空串不过滤（拆解规范 4.1）
+    if voiceGender:
+        assets = [a for a in assets if (a.get("voice") or {}).get("gender") == voiceGender]
+    if voiceAge:
+        assets = [a for a in assets if (a.get("voice") or {}).get("ageGroup") == voiceAge]
     if q:
         ql = q.lower()
         assets = [a for a in assets
-                  if ql in (a.get("title", "") + a.get("prompt", "") + " ".join(a.get("tags", []))).lower()]
+                  if ql in (a.get("title", "") + a.get("prompt", "") + " ".join(a.get("tags", []))
+                            + (a.get("voice") or {}).get("voiceId", "")).lower()]
     total = len(assets)
     page = assets[offset:offset + limit]
     return {
@@ -708,7 +719,7 @@ async def online_catalog(request: Request, user: UserCtx = Depends(current_user)
 @router.post("/online-assets/{asset_id}/import")
 async def import_online_asset(asset_id: str, request: Request,
                               user: UserCtx = Depends(current_user), body: dict | None = None):
-    """收藏在线素材到「我的资产库」（关联素材 tab）。sourceKey 幂等，重复收藏只刷新不新增。"""
+    """收藏在线素材到「我的资产库」。图片类落关联素材（reference），音色落音频组（media.kind=audio）。sourceKey 幂等。"""
     from ..config import RESOURCE_DIR
     catf = RESOURCE_DIR / "online-catalog.json"
     cat = json.loads(catf.read_text(encoding="utf-8")) if catf.exists() else {"assets": []}
@@ -716,17 +727,28 @@ async def import_online_asset(asset_id: str, request: Request,
     if not a:
         raise HTTPException(404, "素材不存在")
 
+    is_voice = a.get("kind") == "voice"
+    body = body or {}
     s = get_settings()
     f = _lib_file(s)
     if not f.exists():
         _seed_library(s)
     doc = json.loads(f.read_text(encoding="utf-8"))
     items = doc.get("items", [])
-    source_key = "system-character:" + asset_id
+    source_key = ("system-voice:" if is_voice else "system-character:") + asset_id
     t_ms = int(time.time() * 1000)
     existing = next((i for i in items if i.get("sourceKey") == source_key), None)
     if existing:
         existing["updatedAt"] = t_ms
+    elif is_voice:
+        items.append({
+            "id": new_id("ref-"), "kind": "asset",
+            "title": a.get("title", ""), "tags": a.get("tags", []),
+            "prompt": a.get("prompt", ""),
+            "source": "app", "sourceKey": source_key, "groupId": None,
+            "media": {"kind": "audio", "voiceId": (a.get("voice") or {}).get("voiceId", "")},
+            "createdAt": t_ms, "updatedAt": t_ms,
+        })
     else:
         items.append({
             "id": new_id("ref-"), "kind": "reference",
@@ -740,6 +762,38 @@ async def import_online_asset(asset_id: str, request: Request,
     doc["version"] = doc.get("version", 1) + 1
     f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     return {"ok": True, "count": len(items)}
+
+
+@router.get("/online-assets/{asset_id}/preview")
+async def online_voice_preview(asset_id: str, request: Request, user: UserCtx = Depends(current_user)):
+    """音色试听：按 voiceId 用 Edge TTS 在线合成 mp3（带 24h 磁盘缓存，files/<sha256> 只存一份）。"""
+    from ..config import RESOURCE_DIR
+    catf = RESOURCE_DIR / "online-catalog.json"
+    cat = json.loads(catf.read_text(encoding="utf-8")) if catf.exists() else {"assets": []}
+    a = next((x for x in cat.get("assets", []) if x.get("id") == asset_id or
+              (x.get("voice") or {}).get("voiceId") == asset_id), None)
+    if not a or a.get("kind") != "voice":
+        raise HTTPException(404, "音色不存在")
+    voice_id = (a.get("voice") or {}).get("voiceId", "")
+    text = str(a.get("demoText") or "你好，这是音色演示样本。")
+    cache_key = _hl.sha256(f"{voice_id}|{text}".encode("utf-8")).hexdigest()
+    s = get_settings()
+    cache_dir = s.data_dir / "voice-cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    mp3 = cache_dir / f"{cache_key}.mp3"
+    if not mp3.exists() or mp3.stat().st_size == 0:
+        try:
+            import edge_tts
+            await edge_tts.Communicate(text, voice_id).save(str(mp3))
+        except Exception as exc:
+            if mp3.exists():
+                mp3.unlink(missing_ok=True)
+            raise HTTPException(502, f"试听合成失败（需联网）：{exc}") from exc
+    data = mp3.read_bytes()
+    # FileResponse 原生支持 Range/206（拆解规范 4.2：<audio> 拖动进度与 Safari 依赖）
+    from fastapi.responses import FileResponse
+    return FileResponse(str(mp3), media_type="audio/mpeg",
+                        headers={"Cache-Control": "private, max-age=86400"})
 
 
 # ── 生成资产：生图模型绑定 → 调网关 → 结果落本地素材库 ──────
@@ -823,6 +877,10 @@ def _idx_file(s: Settings):
 
 def _doc_file(s: Settings, cid: str):
     return s.data_dir / f"canvas-{cid}.json"
+
+
+def _cover_file(s: Settings, cid: str):
+    return s.data_dir / f"canvas-{cid}.cover"
 
 
 def _load_idx(s: Settings) -> dict:
@@ -909,12 +967,17 @@ async def canvas_group_delete(gid: str, user: UserCtx = Depends(current_user)):
 
 @router.get("/canvases")
 async def canvases_list(request: Request, sort: str = "updated"):
-    idx = _load_idx(get_settings())
+    s = get_settings()
+    idx = _load_idx(s)
     cs = [c for c in idx.get("canvases", []) if not c.get("deletedAt")]
     if sort == "name":
         cs.sort(key=lambda c: c.get("title", ""))
     else:
         cs.sort(key=lambda c: c.get("updatedAt", 0), reverse=True)
+    # 附封面 dataURL（文件存在则读，前端直接渲染 4:3 缩略图）
+    for c in cs:
+        cf = _cover_file(s, c["id"])
+        c["cover"] = cf.read_text(encoding="utf-8") if cf.exists() else ""
     return {"groups": idx.get("groups", []), "canvases": cs}
 
 
@@ -1050,6 +1113,60 @@ class CanvasIn(BaseModel):
     nodes: list[dict] = Field(default_factory=list)
     edges: list[dict] = Field(default_factory=list)
     viewport: dict = Field(default_factory=dict)
+    # 封面缩略图（dataURL，前端 toPng 生成 viewport 快照）；空则不变
+    cover: str = ""
+    # 归属筛选：mine | shared（前端展示用，账本未接时默认 mine）
+    owner: str = "mine"
+
+
+# ── 在线音色导入画布：落 builtin.audio-asset 节点（默认 500×180，可播放）──
+class VoiceCanvasIn(BaseModel):
+    title: str = ""
+    voice_id: str = ""
+    position: dict = Field(default_factory=dict)
+
+
+@router.post("/online-assets/{asset_id}/canvas")
+async def import_voice_to_canvas(asset_id: str, body: VoiceCanvasIn | None, request: Request,
+                                 user: UserCtx = Depends(current_user)):
+    """把音色作为 audio-asset 节点素材插入画布：先合成/取缓存 mp3 存本地素材库，再落节点（由前端建节点）。"""
+    body = body or VoiceCanvasIn()
+    from ..config import RESOURCE_DIR
+    catf = RESOURCE_DIR / "online-catalog.json"
+    cat = json.loads(catf.read_text(encoding="utf-8")) if catf.exists() else {"assets": []}
+    a = next((x for x in cat.get("assets", []) if x.get("id") == asset_id or
+              (x.get("voice") or {}).get("voiceId") == asset_id), None)
+    if not a or a.get("kind") != "voice":
+        raise HTTPException(404, "音色不存在")
+    voice_id = (a.get("voice") or {}).get("voiceId", "")
+    text = str(a.get("demoText") or "你好，这是音色演示样本。")
+    cache_key = _hl.sha256(f"{voice_id}|{text}".encode("utf-8")).hexdigest()
+    s = get_settings()
+    cache_dir = s.data_dir / "voice-cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    mp3 = cache_dir / f"{cache_key}.mp3"
+    if not mp3.exists() or mp3.stat().st_size == 0:
+        try:
+            import edge_tts
+            await edge_tts.Communicate(text, voice_id).save(str(mp3))
+        except Exception as exc:
+            if mp3.exists():
+                mp3.unlink(missing_ok=True)
+            raise HTTPException(502, f"试听合成失败（需联网）：{exc}") from exc
+    raw = mp3.read_bytes()
+    if len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(413, "音频超过 25MB")
+    aid = new_id("ast-")
+    path = s.asset_dir / (aid + ".mp3")
+    path.write_bytes(raw)
+    with db() as c:
+        c.execute("INSERT INTO assets(id,kind,path,meta,created_at) VALUES(?,?,?,?,?)",
+                  (aid, "source", str(path),
+                   json.dumps({"name": f"{a.get('title', voice_id)}.mp3", "mime": "audio/mpeg"},
+                              ensure_ascii=False), now()))
+    return {"ok": True, "asset": {"id": aid, "mime": "audio/mpeg"},
+            "voice": {"voiceId": voice_id, "title": a.get("title", "")},
+            "position": body.position}
 
 
 @router.get("/canvas/{cid}")
@@ -1083,11 +1200,20 @@ async def save_canvas(cid: str, body: CanvasIn, request: Request, user: UserCtx 
            "nodes": body.nodes, "edges": body.edges}
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    # 体积：按序列化后的 JSON 字节数（近似真实占用）
+    bytes_size = len(json.dumps(doc, ensure_ascii=False).encode("utf-8"))
     idx = _load_idx(s)
     for c in idx.get("canvases", []):
         if c["id"] == cid:
             c["updatedAt"] = int(time.time() * 1000)
             c["cardCount"] = len(body.nodes)
+            c["bytes"] = bytes_size
+            if body.cover:
+                # 封面 dataURL 较大，单独落文件，idx 里只记更新时间戳
+                _cover_file(s, cid).write_text(body.cover, encoding="utf-8")
+                c["coverUpdatedAt"] = int(time.time() * 1000)
+            if body.owner:
+                c["owner"] = body.owner
     _save_idx(s, idx)
     return doc
 
@@ -1148,3 +1274,36 @@ async def save_asset_library(body: LibraryDoc, request: Request, user: UserCtx =
            "groups": body.groups, "version": cur_ver + 1}
     f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     return doc
+
+
+# ── 电商素材：模板收藏到「我的资产库」电商专类（sourceKey 幂等）──
+@router.post("/templates/{template_id}/favorite")
+async def favorite_template(template_id: str, request: Request,
+                            user: UserCtx = Depends(current_user), body: dict | None = None):
+    """把电商提示词模板收藏到「我的资产库」，kind=ecommerce，媒体不落地（纯文本）。"""
+    tpl = next((t for t in PROMPT_TEMPLATES if t["id"] == template_id), None)
+    if not tpl:
+        raise HTTPException(404, "模板不存在")
+    s = get_settings()
+    f = _lib_file(s)
+    if not f.exists():
+        _seed_library(s)
+    doc = json.loads(f.read_text(encoding="utf-8"))
+    items = doc.get("items", [])
+    source_key = f"system-ecom:{template_id}"
+    t_ms = int(time.time() * 1000)
+    existing = next((i for i in items if i.get("sourceKey") == source_key), None)
+    if existing:
+        existing["updatedAt"] = t_ms
+    else:
+        items.append({
+            "id": new_id("ref-"), "kind": "ecommerce",
+            "title": tpl["name"], "tags": ["电商", tpl.get("category", "ecommerce")],
+            "prompt": tpl["content"],
+            "source": "app", "sourceKey": source_key, "groupId": None,
+            "createdAt": t_ms, "updatedAt": t_ms,
+        })
+    doc["items"] = items
+    doc["version"] = doc.get("version", 1) + 1
+    f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True, "count": len(items)}

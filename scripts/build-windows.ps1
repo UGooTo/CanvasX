@@ -1,40 +1,34 @@
 ﻿# CanvasX Windows 发布打包 → .exe / NSIS 安装包
 # 用法：powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
 # 前置：Node 20+、Rust stable、VS Build Tools (MSVC)、WebView2 Runtime、Web 前端可构建
+#        sidecar 的 venv 已装依赖 + PyInstaller（apps/sidecar/.venv）
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $desktop = Join-Path $root 'apps\desktop'
+$sidecar = Join-Path $root 'apps\sidecar'
 $runtime = Join-Path $desktop 'src-tauri\runtime'
 
 Write-Host '[1/5] 构建前端'
 npm --prefix (Join-Path $root 'apps\web') ci
 npm --prefix (Join-Path $root 'apps\web') run build
 
-Write-Host '[2/5] 准备 sidecar 运行时（必须是完整 Python 安装，venv 的 stub 脱离基环境无法运行）'
-New-Item -ItemType Directory -Force -Path "$runtime\python", "$runtime\sidecar" | Out-Null
-
-# 来源优先级：CANVASX_PORTABLE_PYTHON 环境变量 → 项目同级 python/ → 当前系统 Python
-$pyRoot = $env:CANVASX_PORTABLE_PYTHON
-if (-not $pyRoot -or -not (Test-Path (Join-Path $pyRoot 'pythonw.exe'))) {
-  $sibling = Join-Path $root 'python'
-  if (Test-Path (Join-Path $sibling 'pythonw.exe')) { $pyRoot = $sibling }
+Write-Host '[2/5] PyInstaller 打包 sidecar（自包含 exe，修复 10061 后端未就绪）'
+# 用 sidecar 的 venv 跑 PyInstaller（依赖已在 venv 装好，含 pyinstaller）
+$pyinstaller = Join-Path $sidecar '.venv\Scripts\pyinstaller.exe'
+if (-not (Test-Path $pyinstaller)) {
+  throw '缺少 PyInstaller：请先 apps\sidecar\.venv\Scripts\python.exe -m pip install pyinstaller'
 }
-if (-not $pyRoot -or -not (Test-Path (Join-Path $pyRoot 'pythonw.exe'))) {
-  $pyRoot = (& python -c "import sys; print(sys.prefix)").Trim()
-}
-if (-not (Test-Path (Join-Path $pyRoot 'pythonw.exe'))) {
-  throw '未找到完整 Python 安装（需含 pythonw.exe）。请设置 CANVASX_PORTABLE_PYTHON 指向便携 Python 目录。'
-}
-Copy-Item -Recurse -Force "$pyRoot\*" "$runtime\python\"
+Push-Location $sidecar
+& $pyinstaller canvasx-sidecar.spec --noconfirm
+if ($LASTEXITCODE -ne 0) { Pop-Location; throw 'PyInstaller 打包失败' }
+Pop-Location
 
-# 依赖直接装进随包分发的解释器，避免运行时依赖宿主环境
-$targetPy = Join-Path $runtime 'python\python.exe'
-& $targetPy -m pip install --no-cache-dir -r (Join-Path $root 'apps\sidecar\requirements.txt')
-if ($LASTEXITCODE -ne 0) { throw 'sidecar 依赖安装失败' }
-
-Copy-Item -Recurse -Force (Join-Path $root 'apps\sidecar\canvasx') "$runtime\sidecar\"
-Copy-Item -Force (Join-Path $root 'apps\sidecar\run.py') "$runtime\sidecar\"
-Copy-Item -Force (Join-Path $root 'apps\sidecar\requirements.txt') "$runtime\sidecar\"
+# 复制自包含 exe 进 runtime（替代旧的 python/ + sidecar/ 复制解释器方案）
+New-Item -ItemType Directory -Force -Path $runtime | Out-Null
+# 清理旧方案残留（python 目录 / sidecar 源码目录），避免与 exe 并存干扰定位
+Remove-Item -Recurse -Force (Join-Path $runtime 'python') -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force (Join-Path $runtime 'sidecar') -ErrorAction SilentlyContinue
+Copy-Item -Force (Join-Path $sidecar 'dist\canvasx-sidecar.exe') (Join-Path $runtime 'canvasx-sidecar.exe')
 
 Write-Host '[3/5] 校验图标与配置'
 $icons = Join-Path $desktop 'src-tauri\icons'

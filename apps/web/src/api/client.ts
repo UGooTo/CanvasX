@@ -35,6 +35,7 @@ export const api = {
   post: <T>(p: string, body: unknown) => call<T>('POST', p, body),
   put: <T>(p: string, body: unknown) => call<T>('PUT', p, body),
   del: <T>(p: string) => call<T>('DELETE', p),
+  patch: <T>(p: string, body: unknown) => call<T>('PATCH', p, body),
 }
 
 export const shell = {

@@ -1,0 +1,13 @@
+{
+  "format": "cx-plugin/v1",
+  "id": "sticker-kit",
+  "name": "贴纸工具包",
+  "version": "1.0.0",
+  "minAppVersion": "0.1.15",
+  "description": "不干胶贴纸：设计稿生成 / 刀版线 / 白墨版",
+  "author": "DingYuChun",
+  "license": "MIT",
+  "homepage": "https://github.com/UGooTo/CanvasX",
+  "nodes": ["cx-nodes.json"],
+  "templates": ["cx-templates.json"]
+}

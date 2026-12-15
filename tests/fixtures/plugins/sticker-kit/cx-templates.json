@@ -1,0 +1,14 @@
+{
+  "format": "cx-templates/v1",
+  "templates": [
+    {
+      "id": "sticker-flow",
+      "title": "贴纸设计稿工作流",
+      "description": "卖点 + 参考图 → 设计稿",
+      "nodes": [
+        { "ref": "n1", "nodeType": "sticker-kit.design-gen", "x": 0, "y": 0, "params": { "shape": "圆形" } }
+      ],
+      "edges": []
+    }
+  ]
+}

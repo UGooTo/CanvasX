@@ -13,9 +13,27 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]  # CanvasX/
-RESOURCE_DIR = PROJECT_ROOT / "resources"
+PROJECT_ROOT = Path(__file__).resolve().parents[3]  # CanvasX/（开发态）
+
+
+def _resource_dir() -> Path:
+    """resources 目录定位。
+
+    - PyInstaller frozen：资源随 exe 打进 `sys._MEIPASS/resources`（--add-data）。
+    - 开发态 / 复制解释器运行：仓库根下的 `resources/`。
+    """
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", str(Path(sys.executable).parent)))
+        return base / "resources"
+    return PROJECT_ROOT / "resources"
+
+
+RESOURCE_DIR = _resource_dir()
 SIDECAR_DIR = Path(__file__).resolve().parents[1]
+
+# 应用版本（发版时与 tauri.conf.json / package.json / Cargo.toml 同步）。
+# 插件安装用它做 minAppVersion 校验。
+APP_VERSION = "0.1.23"
 
 
 def _default_data_dir() -> Path:
@@ -51,6 +69,8 @@ class Settings:
     dev_mode: bool = False
     dev_master_key: str = ""  # DEV ONLY，环境变量注入，绝不落盘
     byok_keyring_service: str = "CanvasX"
+    # 插件 iframe 沙箱（P6）：默认关闭。开启后 app-bridge 执行器才被放行。
+    plugin_sandbox: bool = False
 
     @property
     def db_path(self) -> Path:
@@ -97,6 +117,7 @@ def get_settings() -> Settings:
         dev_mode=_bool("CANVASX_DEV_MODE", False),
         dev_master_key=os.getenv("CANVASX_DEV_MASTER_KEY", ""),
         byok_keyring_service=os.getenv("CANVASX_BYOK_KEYRING_SERVICE", "CanvasX"),
+        plugin_sandbox=_bool("CANVASX_PLUGIN_SANDBOX", False),
     )
     s.data_dir.mkdir(parents=True, exist_ok=True)
     s.asset_dir.mkdir(parents=True, exist_ok=True)

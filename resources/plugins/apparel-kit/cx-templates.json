@@ -1,0 +1,19 @@
+{
+  "format": "cx-templates/v1",
+  "templates": [
+    {
+      "id": "apparel-detail",
+      "title": "服装详情页工作流",
+      "description": "上身 → 平铺 → SKU 批量",
+      "nodes": [
+        { "ref": "n1", "nodeType": "apparel-kit.on-model", "x": 0, "y": 0, "params": { "model": "亚洲女模" } },
+        { "ref": "n2", "nodeType": "apparel-kit.flatlay", "x": 380, "y": 0, "params": { "angle": "正面平铺" } },
+        { "ref": "n3", "nodeType": "apparel-kit.sku-batch", "x": 760, "y": 0, "params": { "count": 1 } }
+      ],
+      "edges": [
+        { "from": "n1", "to": "n2", "fromPort": "images", "toPort": "imgs" },
+        { "from": "n2", "to": "n3", "fromPort": "images", "toPort": "imgs" }
+      ]
+    }
+  ]
+}

@@ -78,6 +78,60 @@ class OpenAIChatAdapter(ModelAdapter):
         except Exception as exc:
             return GatewayResult(False, error=f"{type(exc).__name__}: {exc}")
 
+    async def stream(self, req: GatewayRequest, ctx: GatewayContext):
+        """SSE 流式：产出 StreamEvent（delta/done/error）。OpenAI 系中转站统一格式。"""
+        from .base import StreamEvent
+
+        messages = req.messages or [{"role": "user", "content": req.prompt}]
+        body: dict[str, Any] = {
+            "model": req.model, "messages": messages, "stream": True,
+            # 让上游在最后一个 chunk 回 usage（OpenAI 系协议，多数中转站兼容）
+            "stream_options": {"include_usage": True},
+        }
+        body.update({k: v for k, v in req.params.items() if v is not None})
+        try:
+            async with ctx.client() as client:
+                async with client.stream("POST", ctx.url("chat/completions"), json=body) as r:
+                    if r.status_code >= 400:
+                        raw = await r.aread()
+                        try:
+                            err = json.loads(raw).get("error", raw.decode(errors="replace"))
+                        except Exception:
+                            err = raw.decode(errors="replace")
+                        yield StreamEvent(error=str(err)[:500])
+                        return
+                    buf = ""
+                    async for chunk in r.aiter_text():
+                        if not chunk:
+                            continue
+                        buf += chunk
+                        while "\n" in buf:
+                            line, buf = buf.split("\n", 1)
+                            line = line.strip()
+                            if not line or not line.startswith("data:"):
+                                continue
+                            data = line[5:].strip()
+                            if data == "[DONE]":
+                                yield StreamEvent(done=True)
+                                return
+                            try:
+                                obj = json.loads(data)
+                            except Exception:
+                                continue
+                            # 最后一个 chunk 通常 choices=[] 且携带 usage，先取 usage 再判 choices
+                            u = obj.get("usage")
+                            if u:
+                                yield StreamEvent(usage=u)
+                            choices = obj.get("choices") or []
+                            if not choices:
+                                continue
+                            delta = (choices[0].get("delta") or {}).get("content") or ""
+                            if delta:
+                                yield StreamEvent(delta=delta)
+                    yield StreamEvent(done=True)
+        except Exception as exc:
+            yield StreamEvent(error=f"{type(exc).__name__}: {exc}")
+
 
 class OpenAIImageAdapter(ModelAdapter):
     name = "openai-image"
@@ -98,6 +152,14 @@ class OpenAIImageAdapter(ModelAdapter):
         for k in ("quality", "style", "seed", "extra_body"):
             if k in p:
                 body[k] = p[k]
+        # 图生图：上游 OpenAI 协议族 images 参数可为 url 数组或 b64_json 数组；
+        # data:image/* 与 http(s) 直接透传，裸 base64 包成 b64_json 对象。
+        if req.images:
+            body["images"] = [
+                i if i.startswith(("http://", "https://", "data:"))
+                else {"b64_json": i}
+                for i in req.images
+            ]
         try:
             async with ctx.client() as client:
                 r = await client.post(ctx.url("images/generations"), json=body)
@@ -132,6 +194,8 @@ class AsyncGenerationAdapter(ModelAdapter):
     async def submit(self, req: GatewayRequest, ctx: GatewayContext) -> GatewayResult:
         """提交任务，返回里尽力取 task_id。"""
         body = {"model": req.model, "prompt": req.prompt, "params": req.params}
+        if req.images:
+            body["images"] = req.images
         try:
             async with ctx.client() as client:
                 r = await client.post(ctx.url("tasks"), json=body)
@@ -270,6 +334,22 @@ class UnifiedGateway:
         if adapter is None:
             return GatewayResult(False, error=f"模型 {req.model} 无可用适配器")
         return await adapter.invoke(req, ctx)
+
+    async def stream(self, req: GatewayRequest, ctx: GatewayContext):
+        """流式：产出 StreamEvent；适配器不支持时回退为单次 invoke（整段 delta + done）。"""
+        from .base import StreamEvent
+
+        adapter = select_adapter(self.spec(req.model))
+        if adapter is not None and hasattr(adapter, "stream"):
+            async for ev in adapter.stream(req, ctx):
+                yield ev
+            return
+        res = await self.invoke(req, ctx) if adapter else GatewayResult(False, error=f"模型 {req.model} 无可用适配器")
+        if res.ok:
+            yield StreamEvent(delta=str(res.data or ""))
+        else:
+            yield StreamEvent(error=res.error)
+        yield StreamEvent(done=True, usage=res.usage.raw if res.ok else {})
 
     async def submit(self, req: GatewayRequest, ctx: GatewayContext) -> GatewayResult:
         """提交异步任务；模型不是异步族时回退到同步 invoke。"""

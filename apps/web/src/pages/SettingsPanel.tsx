@@ -42,7 +42,7 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
   const [askCode, setAskCode] = useState(false)
   const [code, setCode] = useState('')
   const [localUnlocked, setLocalUnlocked] = useState(false)
-  const [bind, setBind] = useState({ image: '', chat: '', video: '' })
+  const [bind, setBind] = useState({ image: '', chat: '', video: '', vision: '' })
 
   const load = useCallback(async () => {
     try {
@@ -152,9 +152,9 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
             <span className="tag">{models.length ? `${models.length} 个可用` : '拉取后按类别绑定'}</span>
             <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => void pullModels()} disabled={!st?.has_key}>拉取模型</button>
           </h2>
-          {(['image', 'chat', 'video'] as const).map(k => (
+          {(['image', 'chat', 'vision', 'video'] as const).map(k => (
             <div className="field" key={k}>
-              <label className="label">{k === 'image' ? '生图模型' : k === 'chat' ? '聊天模型' : '视频模型'}</label>
+              <label className="label">{k === 'image' ? '生图模型' : k === 'chat' ? '聊天模型' : k === 'vision' ? '视觉模型（附件看图分析）' : '视频模型'}</label>
               <select className="select" value={bind[k]} onChange={e => setBind(b => ({ ...b, [k]: e.target.value }))}>
                 <option value="">{models.length ? '未选择' : '暂无模型，先拉取'}</option>
                 {models.map(m => <option key={m} value={m}>{m}</option>)}

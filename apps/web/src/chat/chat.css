@@ -1,0 +1,262 @@
+/* AI 对话中心样式（docs/14 · P1）——与现有 CSS 变量体系对齐 */
+.chat-page {
+  display: flex;
+  height: calc(100vh - 130px);
+  gap: 0;
+}
+
+.chat-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chat-stream {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 12%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.chat-hello {
+  margin: auto;
+  text-align: center;
+  color: var(--muted, #8892a6);
+  user-select: none;
+}
+
+.chat-hello-big {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text, #e6e9f0);
+  margin-bottom: 8px;
+}
+
+.chat-hello-sub { font-size: 13px; }
+
+.msg { display: flex; }
+
+.msg-user { justify-content: flex-end; }
+
+.msg-ai { justify-content: flex-start; }
+
+.msg-bubble {
+  max-width: 72%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.msg-user .msg-bubble {
+  background: var(--accent, #e71438);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+.msg-ai .msg-bubble {
+  background: var(--card, #161b26);
+  border: 1px solid var(--border, #232a38);
+  border-bottom-left-radius: 4px;
+}
+
+.msg-thinking { opacity: .7; }
+.msg-error { color: #ff8f8f; border-color: #5c2b2b; }
+
+/* P2 流式光标 */
+.msg-caret {
+  display: inline-block;
+  margin-left: 2px;
+  color: var(--accent, #e71438);
+  animation: msg-blink 1s steps(2, start) infinite;
+}
+
+@keyframes msg-blink {
+  0%, 50% { opacity: 1; }
+  50.01%, 100% { opacity: 0; }
+}
+
+.btn-danger {
+  background: #b3261e;
+  color: #fff;
+  border: none;
+}
+.btn-danger:hover { background: #d13327; }
+
+/* ── P3 ＋ 菜单 ── */
+.plus-mask, .picker-mask {
+  position: fixed; inset: 0; z-index: 70;
+  display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(0, 0, 0, .2);
+}
+
+.plus-menu, .picker {
+  background: var(--bg, #0e1117);
+  border: 1px solid var(--border, #232a38);
+  border-radius: 12px;
+  margin-bottom: 8px;
+  padding: 8px;
+  min-width: 240px;
+  max-height: 60vh;
+  overflow-y: auto;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
+}
+
+.plus-item, .picker-item {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; text-align: left;
+  padding: 10px 12px; border-radius: 8px;
+  border: none; background: none; cursor: pointer;
+  font-size: 14px; color: var(--text, #e6e9f0);
+}
+.plus-item:hover, .picker-item:hover { background: var(--card, #161b26); }
+.plus-item .ico, .picker-item .ico { font-size: 18px; width: 22px; text-align: center; }
+.picker-item.on { background: var(--card, #161b26); border: 1px solid var(--accent, #e71438); }
+.picker-title { font-size: 12px; color: var(--muted, #8892a6); padding: 6px 12px; }
+
+/* ── P3 附件条 ── */
+.attach-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.attach-card {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: 8px;
+  background: var(--card, #161b26); border: 1px solid var(--border, #232a38);
+  font-size: 12px; cursor: default;
+}
+.attach-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attach-tag { font-size: 10px; color: var(--muted, #8892a6); }
+.attach-ask { color: var(--accent, #e71438); cursor: pointer; }
+.attach-del { border: none; background: none; color: var(--muted, #8892a6); cursor: pointer; font-size: 14px; }
+.attach-del:hover { color: #fff; }
+
+/* ── P4/P5 结果卡片 ── */
+.msg-card { max-width: 78%; }
+.msg-card-prompt { font-size: 12px; color: var(--muted, #8892a6); margin-bottom: 8px; }
+.msg-img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.msg-img img { width: 100%; border-radius: 8px; display: block; }
+.msg-img-empty {
+  display: flex; align-items: center; justify-content: center;
+  height: 100px; border-radius: 8px; border: 1px dashed var(--border, #232a38);
+  color: var(--muted, #8892a6); font-size: 12px;
+}
+.msg-card-actions { margin-top: 8px; display: flex; gap: 6px; }
+.msg-batch-title { font-weight: 600; margin-bottom: 6px; }
+.msg-batch .btn { margin-top: 8px; }
+
+/* ── 徽章 / 张数选择 ── */
+.chat-badges { display: flex; gap: 6px; margin-top: 8px; }
+.chat-badge {
+  font-size: 12px; padding: 3px 10px; border-radius: 999px;
+  background: var(--card, #161b26); border: 1px solid var(--accent, #e71438);
+  color: var(--text, #e6e9f0); cursor: pointer;
+}
+.chat-count { border-radius: 8px; font-size: 13px; padding: 6px 8px; }
+
+/* P5 省钱助手预估 */
+.chat-cost-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted, #8892a6);
+}
+
+.chat-composer {
+  border-top: 1px solid var(--border, #232a38);
+  padding: 12px 12%;
+}
+
+.chat-input {
+  width: 100%;
+  resize: none;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.chat-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.chat-tool {
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.chat-tool.on { font-weight: 700; }
+
+.chat-mode-group { display: flex; gap: 6px; margin-right: auto; }
+
+/* 历史抽屉 */
+.chat-hist-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, .45);
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.chat-hist {
+  width: 340px;
+  height: 100%;
+  background: var(--bg, #0e1117);
+  border-left: 1px solid var(--border, #232a38);
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.chat-hist-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.chat-hist-empty { color: var(--muted, #8892a6); font-size: 13px; padding: 20px 0; }
+
+.chat-hist-group { margin-bottom: 16px; }
+
+.chat-hist-title {
+  font-size: 12px;
+  color: var(--muted, #8892a6);
+  margin-bottom: 6px;
+}
+
+.chat-hist-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.chat-hist-item:hover { background: var(--card, #161b26); }
+.chat-hist-item.on { background: var(--card, #161b26); border: 1px solid var(--accent, #e71438); }
+
+.chat-hist-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-hist-mode { font-size: 11px; color: var(--muted, #8892a6); }
+
+.chat-hist-del {
+  opacity: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.chat-hist-item:hover .chat-hist-del { opacity: 1; }

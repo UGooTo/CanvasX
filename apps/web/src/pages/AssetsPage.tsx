@@ -13,16 +13,33 @@ type LibDoc = { version: number; items: LibItem[]; groups: { id: string; name: s
 type OnlineAsset = {
   id: string; kind: string; title: string; category: string; tags: string[]; prompt: string
   sourceUrl: string; license: string; thumbUrl?: string; imageUrl?: string
+  demoUrl?: string; demoText?: string
+  voice?: { voiceId: string; language: string; gender: string; ageGroup: string }
 }
 
 const KINDS = [
   { key: 'all', label: '全部' }, { key: 'image', label: '图片' }, { key: 'video', label: '视频' },
   { key: 'prompt', label: '提示词' }, { key: 'workflow', label: '工作流' },
   { key: 'reference', label: '关联素材' }, { key: 'audio', label: '音频' },
+  { key: 'ecommerce', label: '电商专类' },
 ]
 const ONLINE_KINDS = [
   { key: 'all', label: '全部素材' }, { key: 'portrait', label: '角色' },
   { key: 'costume', label: '服装' }, { key: 'pose', label: '姿势' },
+  { key: 'voice', label: '音色' }, { key: 'ecommerce', label: '电商素材' },
+]
+
+/* 电商素材：5 套提示词模板 + 17 条平台规格（数据来自 /templates 与 /platform-presets） */
+type EcomTpl = { id: string; name: string; category: string; content: string; variables: string }
+type EcomPreset = { id: string; platform: string; shot_type: string; width: number; height: number; ratio: string; background: string }
+
+/* 音色筛选枚举（拆解规范 3）：未命中映射原样显示 */
+const VOICE_GENDERS = [
+  { v: '', l: '全部性别' }, { v: 'Male', l: '男声' }, { v: 'Female', l: '女声' }, { v: 'Character', l: '角色音色' },
+]
+const VOICE_AGES = [
+  { v: '', l: '全部年龄' }, { v: 'Child', l: '儿童' }, { v: 'Youth', l: '青年' },
+  { v: 'Adult', l: '成年' }, { v: 'Elder', l: '老年' }, { v: 'N/A', l: '不限年龄' },
 ]
 
 export default function AssetsPage({ initial }: { initial: 'mine' | 'online' }) {
@@ -162,7 +179,8 @@ function MineLibrary() {
               {it.kind === 'prompt' && <span className="badge">PROMPT</span>}
               {it.kind === 'workflow' && <span className="badge">WORKFLOW</span>}
               {it.kind === 'image' && <span className="badge">IMAGE</span>}
-              {!['prompt', 'workflow', 'image'].includes(it.kind) && <span className="badge">{it.kind.toUpperCase()}</span>}
+              {it.kind === 'ecommerce' && <span className="badge">ECOM</span>}
+              {!['prompt', 'workflow', 'image', 'ecommerce'].includes(it.kind) && <span className="badge">{it.kind.toUpperCase()}</span>}
             </div>
             <div className="card-title">{it.title || '未命名'}</div>
             {it.prompt && <div className="card-body">{it.prompt.slice(0, 160)}</div>}
@@ -204,7 +222,7 @@ function MineLibrary() {
             <h3>编辑资产</h3>
             <label className="label">标题</label>
             <input className="input" value={editing.title} onChange={e => setEditing({ ...editing, title: e.target.value })} />
-            {(editing.kind === 'prompt' || editing.kind === 'workflow') && (
+            {(editing.kind === 'prompt' || editing.kind === 'workflow' || editing.kind === 'ecommerce') && (
               <>
                 <label className="label" style={{ marginTop: 12 }}>内容</label>
                 <textarea className="textarea" rows={6} value={editing.prompt || ''} onChange={e => setEditing({ ...editing, prompt: e.target.value })} />
@@ -231,10 +249,127 @@ function AssetThumb({ id }: { id: string }) {
   return <img src={src} alt="" className="card-media" />
 }
 
+/* ── 音色卡（拆解规范 5.2 逐层照实现）────────────────────────── */
+const VOICE_BARS = [12, 20, 14, 30, 22, 36, 18, 26, 40, 24, 16, 32, 22, 36, 28, 18, 38, 26, 14, 32, 22, 40, 18, 28, 36, 20, 30, 16, 24, 12]
+
+function fmt(sec: number) {
+  if (!isFinite(sec) || sec < 0) return '0:00'
+  const m = Math.floor(sec / 60)
+  const s = Math.floor(sec % 60)
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+function VoiceAssetCard({ a, favSet, busy, playingRef, onFav, onToCanvas }: {
+  a: OnlineAsset; favSet: Set<string>; busy: boolean
+  playingRef: React.MutableRefObject<HTMLAudioElement | null>
+  onFav: () => void; onToCanvas: () => void
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null)
+  const [st, setSt] = useState<'idle' | 'pending' | 'playing' | 'failed'>('idle')
+  const [cur, setCur] = useState(0)
+  const [dur, setDur] = useState(0)
+  const sub = [a.category, ...(a.tags || [])].filter(Boolean).join(' · ')
+  const src = a.demoUrl || ''
+
+  const stop = useCallback(() => {
+    const el = audioRef.current
+    if (!el) return
+    el.pause()
+    el.currentTime = 0
+    if (playingRef.current === el) playingRef.current = null
+    setSt('idle'); setCur(0)
+  }, [playingRef])
+
+  const play = useCallback(async () => {
+    const el = audioRef.current
+    if (!el || !src) return
+    if (st === 'playing') { stop(); return }
+    // 试听互斥：先停掉别卡
+    if (playingRef.current && playingRef.current !== el) {
+      const other = playingRef.current
+      other.pause(); other.currentTime = 0
+      const evt = new Event('voice-stop')
+      other.dispatchEvent(evt)
+    }
+    setSt('pending')
+    try {
+      if (st === 'failed') el.load()
+      await el.play()
+      playingRef.current = el
+      setSt('playing')
+    } catch (err) {
+      if ((err as { name?: string }).name === 'AbortError') { setSt('idle'); return }
+      setSt('failed')
+    }
+  }, [src, st, stop, playingRef])
+
+  useEffect(() => {
+    const el = audioRef.current
+    if (!el) return
+    const onStop = () => { setSt('idle'); setCur(0) }
+    const onEnd = () => { setSt('idle'); setCur(0); if (playingRef.current === el) playingRef.current = null }
+    el.addEventListener('voice-stop', onStop)
+    el.addEventListener('ended', onEnd)
+    return () => {
+      el.removeEventListener('voice-stop', onStop)
+      el.removeEventListener('ended', onEnd)
+      // 卸载即停（拆解规范 5.2.2）
+      if (!el.paused) el.pause()
+      if (playingRef.current === el) playingRef.current = null
+    }
+  }, [playingRef])
+
+  const progress = dur > 0 ? (cur / dur) * 100 : 0
+  const playedBar = Math.floor((progress / 100) * VOICE_BARS.length)
+
+  return (
+    <div className={`asset-card voice-card ${st === 'playing' ? 'playing' : ''} ${st === 'failed' ? 'failed' : ''}`}>
+      <div className="voice-head">
+        <div className="voice-ico">♪</div>
+        <div className="voice-head-txt">
+          <div className="card-title" title={`${a.title} · ${a.voice?.voiceId || ''}`}>{a.title}</div>
+          <div className="muted small">{sub || '音色'}</div>
+        </div>
+      </div>
+      <div className="voice-play">
+        <audio ref={audioRef} src={src} preload="none"
+          onTimeUpdate={e => setCur(e.currentTarget.currentTime)}
+          onDurationChange={e => setDur(e.currentTarget.duration)}
+          onError={() => setSt('failed')} />
+        <button className={`voice-btn ${st === 'playing' ? 'on' : ''} ${st === 'pending' ? 'pending' : ''}`}
+          onClick={() => void play()}
+          aria-label={st === 'playing' ? `暂停 ${a.title}` : st === 'failed' ? `重试试听 ${a.title}` : `试听 ${a.title}`}
+          aria-pressed={st === 'playing'} aria-busy={st === 'pending'}>
+          {st === 'pending' ? '◌' : st === 'playing' ? 'Ⅱ' : '▶'}
+        </button>
+        <div className="voice-bars" aria-hidden="true">
+          {VOICE_BARS.map((h, i) => (
+            <span key={i} className={i < playedBar ? 'passed' : ''} style={{ height: h }} />
+          ))}
+        </div>
+        <div className="voice-time">
+          {dur > 0 ? `${fmt(cur)} / ${fmt(dur)}` : st === 'playing' || st === 'pending' ? '试听' : fmt(dur)}
+        </div>
+      </div>
+      {st === 'failed' && <div className="voice-fail" role="alert">音频加载失败，点击播放重试</div>}
+      <div className="card-foot">
+        <button className="btn" style={{ padding: '2px 8px' }} onClick={onFav} title={favSet.has(a.id) ? '已收藏到「我的资产库」，可在音频分组查看' : '收藏'}>
+          {favSet.has(a.id) ? '已收藏' : '♡ 收藏'}
+        </button>
+        <button className="btn btn-primary" style={{ padding: '2px 8px' }} onClick={onToCanvas} disabled={busy} title="发送到画布（音频节点）">
+          {busy ? '合成中…' : '▣ 发到画布'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /* ── 在线资产库 ─────────────────────────────────────────── */
 function OnlineLibrary() {
   const [kind, setKind] = useState('all')
   const [q, setQ] = useState('')
+  const [voiceGender, setVoiceGender] = useState('')
+  const [voiceAge, setVoiceAge] = useState('')
   const [assets, setAssets] = useState<OnlineAsset[]>([])
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
@@ -242,8 +377,35 @@ function OnlineLibrary() {
   const [meta, setMeta] = useState<{ source: string; license: string; metadataOnly: boolean } | null>(null)
   const [preview, setPreview] = useState('')
   const [favSet, setFavSet] = useState<Set<string>>(new Set())
+  const [voiceBusy, setVoiceBusy] = useState('')
   const sentinel = useRef<HTMLDivElement>(null)
   const seq = useRef(0)
+  /* 试听互斥：父组件持当前在播引用，新播放前 pause 旧的（拆解规范 5.2/坑 5） */
+  const playingRef = useRef<HTMLAudioElement | null>(null)
+  /* 电商素材：模板 + 平台规格 + 发到画布 */
+  const [ecomTpls, setEcomTpls] = useState<EcomTpl[]>([])
+  const [ecomPresets, setEcomPresets] = useState<EcomPreset[]>([])
+  const [ecomBusy, setEcomBusy] = useState('')
+  /* 平台规格切换：每个平台组内独立切换 商品主图 / 详情图（shot_type 归类） */
+  const [platTab, setPlatTab] = useState<Record<string, 'main' | 'detail'>>({})
+  const [ecomFavs, setEcomFavs] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (kind !== 'ecommerce') return
+    api.get<{ templates: EcomTpl[] }>('/templates').then(r => setEcomTpls(r.templates || [])).catch(() => setEcomTpls([]))
+    api.get<{ presets: EcomPreset[] }>('/platform-presets').then(r => setEcomPresets(r.presets || [])).catch(() => setEcomPresets([]))
+  }, [kind])
+
+  const MAIN_TYPES = ['商品主图', '竖版主图', '主图 MAIN', '服装主图', '第5张白底图']
+  const PLATFORMS_ORDER = ['拼多多', 'Temu', 'TikTok Shop', '抖音小店', '亚马逊', '淘宝', '京东', '微信小店']
+  /* 按平台分组（保持预设顺序），每组内再按 主图/详情 归类 */
+  const platformGroups = useMemo(() => PLATFORMS_ORDER
+    .map(plat => ({ plat, items: ecomPresets.filter(p => p.platform === plat) }))
+    .filter(g => g.items.length > 0), [ecomPresets])
+  /* 平台分组内切 tab：主图 = MAIN_TYPES 命中，详情 = 其余（副图/详情长图等） */
+  const tabItems = (items: EcomPreset[], tab: 'main' | 'detail') => tab === 'main'
+    ? items.filter(p => MAIN_TYPES.includes(p.shot_type))
+    : items.filter(p => !MAIN_TYPES.includes(p.shot_type))
 
   const fav = async (a: OnlineAsset) => {
     try {
@@ -252,22 +414,60 @@ function OnlineLibrary() {
     } catch { /* 提示可忽略 */ }
   }
 
+  /* 音色发送到画布：落 audio-asset 节点素材（在画布打开时由 CanvasWorkspace 轮询插入） */
+  const voiceToCanvas = async (a: OnlineAsset) => {
+    setVoiceBusy(a.id)
+    try {
+      const r = await api.post<{ ok: boolean; asset: { id: string; mime: string }; voice: { voiceId: string; title: string } }>(
+        `/online-assets/${a.id}/canvas`, { title: a.title, voice_id: a.voice?.voiceId || '', position: {} })
+      if (r.ok && r.asset) {
+        localStorage.setItem('canvasx.voice-drop',
+          JSON.stringify({ assetId: r.asset.id, mime: r.asset.mime, title: r.voice?.title || a.title, voiceId: r.voice?.voiceId || '', ts: Date.now() }))
+        window.alert(`音色「${r.voice?.title || a.title}」已生成音频素材，打开画布即自动放置到中心。`)
+      }
+    } catch (e) { window.alert(`发送失败：${String((e as Error).message || e)}`) }
+    finally { setVoiceBusy('') }
+  }
+
+  /* 电商模板发到画布：落 prompt 节点（挂起标记，画布轮询插入） */
+  const ecomToCanvas = async (tpl: EcomTpl) => {
+    setEcomBusy(tpl.id)
+    try {
+      const text = tpl.content.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => `【${k}】`)
+      localStorage.setItem('canvasx.ecom-drop',
+        JSON.stringify({ kind: 'prompt', title: tpl.name, text, ts: Date.now() }))
+      window.alert(`模板「${tpl.name}」已准备好，打开画布即自动放置提示词节点（变量保留为【占位】）。`)
+    } finally { setEcomBusy('') }
+  }
+
+  /* 电商模板收藏到「我的资产库」电商专类（幂等） */
+  const ecomFav = async (tpl: EcomTpl) => {
+    setEcomBusy(tpl.id)
+    try {
+      await api.post(`/templates/${tpl.id}/favorite`, {})
+      setEcomFavs(prev => new Set(prev).add(tpl.id))
+      window.alert(`模板「${tpl.name}」已收藏到「我的资产库 → 电商专类」。`)
+    } catch (e) { window.alert(`收藏失败：${String((e as Error).message || e)}`) }
+    finally { setEcomBusy('') }
+  }
+
   const fetchPage = useCallback(async (reset: boolean) => {
     setLoading(true)
     const s = ++seq.current
     const off = reset ? 0 : offset
     try {
+      const vg = kind === 'voice' ? `&voiceGender=${encodeURIComponent(voiceGender)}&voiceAge=${encodeURIComponent(voiceAge)}` : ''
       const r = await api.get<{ assets: OnlineAsset[]; total: number; source: string; license: string; metadataOnly: boolean; warning?: string }>(
-        `/online-assets/catalog?kind=${kind === 'all' ? '' : kind}&q=${encodeURIComponent(q)}&offset=${off}&limit=48`)
+        `/online-assets/catalog?kind=${kind === 'all' ? '' : kind}&q=${encodeURIComponent(q)}&offset=${off}&limit=48${vg}`)
       if (s !== seq.current) return
       setAssets(prev => reset ? r.assets : [...prev, ...r.assets])
       setTotal(r.total); setOffset(off + r.assets.length)
       setMeta({ source: r.source, license: r.license, metadataOnly: r.metadataOnly })
     } catch { /* 忽略 */ }
     finally { if (s === seq.current) setLoading(false) }
-  }, [kind, q, offset])
+  }, [kind, q, offset, voiceGender, voiceAge])
 
-  useEffect(() => { void fetchPage(true) }, [kind, q]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (kind !== 'ecommerce') void fetchPage(true) }, [kind, q, voiceGender, voiceAge]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = sentinel.current
@@ -285,7 +485,7 @@ function OnlineLibrary() {
         <div>
           <div className="eyebrow">ONLINE COLLECTION</div>
           <h1 className="big">在线资产库</h1>
-          <div className="muted small">浏览角色、服装与姿势参考（元数据模式，版权归原作者，只展示索引与原站链接，不批量下载图片）。</div>
+          <div className="muted small">浏览角色、服装、姿势与音色参考（元数据模式，版权归原作者，只展示索引与原站链接，不批量下载图片）。</div>
         </div>
         <div className="row tight">
           <button className="btn" onClick={() => void shell.open(meta?.source || 'https://github.com/anhao/ai-pose-gallery-zh')}>图片素材来源</button>
@@ -295,62 +495,153 @@ function OnlineLibrary() {
 
       <div className="kind-tabs">
         {ONLINE_KINDS.map(k => (
-          <button key={k.key} className={kind === k.key ? 'on' : ''} onClick={() => setKind(k.key)}>{k.label}</button>
+          <button key={k.key} className={kind === k.key ? 'on' : ''} onClick={() => { setKind(k.key); setOffset(0) }}>{k.label}</button>
         ))}
         <span className="spacer" />
-        <input className="input" style={{ width: 200 }} placeholder="搜索名称、标签、姿势…" value={q}
+        <input className="input" style={{ width: 200 }} placeholder="搜索名称、标签、音色 ID…" value={q}
           onChange={e => { setQ(e.target.value); setOffset(0) }} />
       </div>
 
-      <div className="status-line">{total} 项 · 已加载 {assets.length} 项</div>
-
-      <div className="asset-grid">
-        {assets.map(a => (
-          <div className="asset-card" key={a.id}>
-            {a.thumbUrl && <img src={a.thumbUrl} alt="" loading="lazy" className="card-media online-thumb"
-              onClick={() => setPreview(a.imageUrl || a.thumbUrl || '')}
-              onError={e => (e.currentTarget.style.display = 'none')} />}
-            <div className="card-top"><span className="badge">{a.kind}</span><span className="badge">{a.category}</span>{favSet.has(a.id) && <span className="badge ok">已收藏</span>}</div>
-            <div className="card-title">{a.title}</div>
-            <div className="card-body">{a.prompt?.slice(0, 80)}</div>
-            <div className="card-foot">
-              <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void fav(a)}>{favSet.has(a.id) ? '已收藏' : '收藏'}</button>
-              <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void shell.open(a.imageUrl || a.sourceUrl)}>下载</button>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div ref={sentinel} style={{ height: 1 }} />
-      {preview && <div className="modal-mask" onClick={() => setPreview('')}><div className="modal wide" onClick={e => e.stopPropagation()}><img src={preview} alt="" style={{ width: '100%', borderRadius: 8 }} /></div></div>}
-      {!assets.length && !loading && <div className="muted small" style={{ padding: 40, textAlign: 'center' }}>没有匹配的素材，试试换个关键词或分类。</div>}
-      {assets.length < total && (
-        <div style={{ textAlign: 'center', padding: 16 }}>
-          <button className="btn" disabled={loading} onClick={() => void fetchPage(false)}>
-            {loading ? '加载中…' : '加载更多'}
-          </button>
+      {kind === 'voice' && (
+        <div className="voice-filters">
+          <select className="select" value={voiceGender} onChange={e => { setVoiceGender(e.target.value); setOffset(0) }}>
+            {VOICE_GENDERS.map(g => <option key={g.v} value={g.v}>{g.l}</option>)}
+          </select>
+          <select className="select" value={voiceAge} onChange={e => { setVoiceAge(e.target.value); setOffset(0) }}>
+            {VOICE_AGES.map(g => <option key={g.v} value={g.v}>{g.l}</option>)}
+          </select>
         </div>
       )}
 
-      <section className="card">
-        <h2>电商素材源 <span className="tag">外部免费图库 · 各自遵守许可</span></h2>
-        <p className="muted small">以下为可商用的开源/免费电商图库，点击直达原站，图片不上传、不打包。</p>
-        <div className="grid three" style={{ marginTop: 12 }}>
-          {[
-            { n: 'Unsplash', u: 'https://unsplash.com/', d: '通用免费图库，Unsplash License' },
-            { n: 'Pexels', u: 'https://www.pexels.com/', d: '免费图片与视频，Pexels License' },
-            { n: 'Burst（Shopify）', u: 'https://burst.shopify.com/', d: '电商向免费图库' },
-            { n: 'Pixabay', u: 'https://pixabay.com/', d: '免费图片/插画/矢量' },
-            { n: 'Kaboompics', u: 'https://kaboompics.com/', d: '免费生活方式与产品图' },
-            { n: 'Foodiesfeed', u: 'https://www.foodiesfeed.com/', d: '免费美食摄影' },
-          ].map(x => (
-            <a className="tile" key={x.n} href={x.u} target="_blank" rel="noreferrer"
-              style={{ textDecoration: 'none', color: 'var(--text)' }}>
-              <b>{x.n}</b>
-              <div className="muted small" style={{ marginTop: 4 }}>{x.d}</div>
-            </a>
-          ))}
+      {kind === 'ecommerce' && (
+        <div className="ecom-panel">
+          <section className="ecom-sec">
+            <h3>提示词模板 <span className="tag">{ecomTpls.length} 套 · 发到画布自动生成提示词节点 · 收藏进入「我的资产库 → 电商专类」</span></h3>
+            <div className="asset-grid">
+              {ecomTpls.map(t => (
+                <div className="asset-card ecom-tpl" key={t.id}>
+                  <div className="card-top"><span className="badge">模板</span><span className="badge">{t.category}</span></div>
+                  <div className="card-title">{t.name}</div>
+                  <div className="card-body">{t.content}</div>
+                  <div className="card-foot">
+                    <span className="muted small">变量：{(t.variables || '').replace(/[\[\]"]/g, '').split(',').join(' / ') || '无'}</span>
+                    <span className="spacer" />
+                    <button className="btn" style={{ padding: '2px 8px' }} disabled={ecomBusy === t.id} onClick={() => void ecomFav(t)}>
+                      {ecomFavs.has(t.id) ? '已收藏' : '♡ 收藏'}
+                    </button>
+                    <button className="btn btn-primary" style={{ padding: '2px 8px' }} disabled={ecomBusy === t.id} onClick={() => void ecomToCanvas(t)}>
+                      {ecomBusy === t.id ? '准备中…' : '发到画布'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {!ecomTpls.length && <div className="muted small">模板加载中…</div>}
+            </div>
+          </section>
+
+          <section className="ecom-sec">
+            <h3 className="spec-head">平台图片规格 <span className="tag">{ecomPresets.length} 条 · 8 大平台</span></h3>
+            <div className="plat-groups">
+              {platformGroups.map(g => {
+                const tab = platTab[g.plat] ?? 'main'
+                const items = tabItems(g.items, tab)
+                return (
+                  <div className="plat-group" key={g.plat}>
+                    <div className="plat-head">
+                      <span className="plat-name">{g.plat}</span>
+                      <div className="spec-tabs" role="tablist">
+                        <button role="tab" aria-selected={tab === 'main'} className={`spec-tab ${tab === 'main' ? 'on' : ''}`}
+                          onClick={() => setPlatTab(prev => ({ ...prev, [g.plat]: 'main' }))}>商品主图</button>
+                        <button role="tab" aria-selected={tab === 'detail'} className={`spec-tab ${tab === 'detail' ? 'on' : ''}`}
+                          onClick={() => setPlatTab(prev => ({ ...prev, [g.plat]: 'detail' }))}>详情图</button>
+                      </div>
+                    </div>
+                    {items.length ? (
+                      <div className="asset-grid ecom-presets">
+                        {items.map(p => (
+                          <div className="asset-card" key={p.id}>
+                            <div className="card-top"><span className="badge">{p.shot_type}</span></div>
+                            <div className="card-title size">
+                              {p.shot_type.includes('详情') || p.ratio.includes('固定宽')
+                                ? <>{p.width} × ≥{p.height}<span className="muted small">（宽 {p.width} 固定，高可调）</span></>
+                                : <>{p.width} × {p.height}</>}
+                            </div>
+                            <div className="card-body">比例 {p.ratio} · {p.background}</div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="muted small plat-empty">该平台暂无此分类的预设规格。</div>
+                    )}
+                  </div>
+                )
+              })}
+              {!ecomPresets.length && <div className="muted small">规格加载中…</div>}
+            </div>
+          </section>
+
+          <section className="card ecom-src">
+            <h2>电商素材源 <span className="tag">外部免费图库 · 各自遵守许可</span></h2>
+            <p className="muted small">以下为可商用的开源/免费电商图库，点击直达原站，图片不上传、不打包。</p>
+            <div className="grid three" style={{ marginTop: 12 }}>
+              {[
+                { n: 'Unsplash', u: 'https://unsplash.com/', d: '通用免费图库，Unsplash License' },
+                { n: 'Pexels', u: 'https://www.pexels.com/', d: '免费图片与视频，Pexels License' },
+                { n: 'Burst（Shopify）', u: 'https://burst.shopify.com/', d: '电商向免费图库' },
+                { n: 'Pixabay', u: 'https://pixabay.com/', d: '免费图片/插画/矢量' },
+                { n: 'Kaboompics', u: 'https://kaboompics.com/', d: '免费生活方式与产品图' },
+                { n: 'Foodiesfeed', u: 'https://www.foodiesfeed.com/', d: '免费美食摄影' },
+              ].map(x => (
+                <a className="tile" key={x.n} href={x.u} target="_blank" rel="noreferrer"
+                  style={{ textDecoration: 'none', color: 'var(--text)' }}>
+                  <b>{x.n}</b>
+                  <div className="muted small" style={{ marginTop: 4 }}>{x.d}</div>
+                </a>
+              ))}
+            </div>
+          </section>
         </div>
-      </section>
+      )}
+
+      {kind !== 'ecommerce' && (
+        <div className="status-line">{total} 项 · 已加载 {assets.length} 项</div>
+      )}
+
+      {kind !== 'ecommerce' && (
+        <>
+          <div className="asset-grid">
+            {assets.map(a => (
+              a.kind === 'voice'
+                ? <VoiceAssetCard key={a.id} a={a} favSet={favSet} busy={voiceBusy === a.id}
+                    playingRef={playingRef} onFav={() => void fav(a)} onToCanvas={() => void voiceToCanvas(a)} />
+                : (
+              <div className="asset-card" key={a.id}>
+                {a.thumbUrl && <img src={a.thumbUrl} alt="" loading="lazy" className="card-media online-thumb"
+                  onClick={() => setPreview(a.imageUrl || a.thumbUrl || '')}
+                  onError={e => (e.currentTarget.style.display = 'none')} />}
+                <div className="card-top"><span className="badge">{a.kind}</span><span className="badge">{a.category}</span>{favSet.has(a.id) && <span className="badge ok">已收藏</span>}</div>
+                <div className="card-title">{a.title}</div>
+                <div className="card-body">{a.prompt?.slice(0, 80)}</div>
+                <div className="card-foot">
+                  <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void fav(a)}>{favSet.has(a.id) ? '已收藏' : '收藏'}</button>
+                  <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void shell.open(a.imageUrl || a.sourceUrl)}>下载</button>
+                </div>
+              </div>
+                )
+            ))}
+          </div>
+          <div ref={sentinel} style={{ height: 1 }} />
+          {preview && <div className="modal-mask" onClick={() => setPreview('')}><div className="modal wide" onClick={e => e.stopPropagation()}><img src={preview} alt="" style={{ width: '100%', borderRadius: 8 }} /></div></div>}
+          {!assets.length && !loading && <div className="muted small" style={{ padding: 40, textAlign: 'center' }}>没有匹配的素材，试试换个关键词或分类。</div>}
+          {assets.length < total && (
+            <div style={{ textAlign: 'center', padding: 16 }}>
+              <button className="btn" disabled={loading} onClick={() => void fetchPage(false)}>
+                {loading ? '加载中…' : '加载更多'}
+              </button>
+            </div>
+          )}
+        </>
+      )}
     </>
   )
 }

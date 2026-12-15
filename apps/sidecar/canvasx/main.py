@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api import AppState, router
+from .api.plugins import router as plugins_router
 from .config import get_settings
 from .db import init_db
 from .engine import TaskWorker
@@ -24,6 +25,12 @@ async def lifespan(app: FastAPI):
     worker.start()
     app.state.state = st
     st.worker = worker
+    # 物理清理软删除超 30 天的会话（docs/14 历史保留策略，启动时一次）
+    try:
+        from .api.chat import purge_old_conversations
+        purge_old_conversations(30)
+    except Exception:
+        pass
     try:
         yield
     finally:
@@ -51,4 +58,7 @@ def create_app() -> FastAPI:
         allow_credentials=True, allow_methods=["*"], allow_headers=["*"],
     )
     app.include_router(router)
+    app.include_router(plugins_router)
+    from .api import chat
+    app.include_router(chat.router)
     return app

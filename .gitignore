@@ -21,6 +21,9 @@ apps/sidecar/__pycache__/
 .pytest_cache/
 apps/sidecar/data/
 apps/sidecar/logs/
+# PyInstaller 产物（自包含 exe 不入库，CI/打包脚本现打）
+apps/sidecar/build/
+apps/sidecar/dist/
 
 # ── 前端 ───────────────────────────────────────────────────
 node_modules/
@@ -60,6 +63,9 @@ desktop.ini
 .idea/
 .vscode/
 *.swp
+
+# ── WorkBuddy 工具数据（工作区记忆/会话，不入库）────────────
+.workbuddy/
 
 # ── 本地构建产物 / CI 下载物（不入库）───────────────────────
 release/

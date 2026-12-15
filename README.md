@@ -5,82 +5,185 @@
 [![问题](https://img.shields.io/github/issues/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/issues)
 [![M8ven Verified](https://m8ven.ai/badge/mcp/jayibidi-ugaeo-xaryjk?variant=verified&v=6f7b963ab366917f644f86148e2414d1)](https://m8ven.ai/mcp/jayibidi-ugaeo-xaryjk?s=readme)
 [![官网](https://img.shields.io/badge/Official%20Website-ugooto.cn-blue?style=for-the-badge)](https://www.ugooto.cn/)
-# CanvasX
+# CanvasX · 安装与部署说明
 
-> **开源免费**面向电商批量产品图 / 详情图生成的本地桌面应用 · 重计算在本地，身份与账本在云端
-
-- **作者**：yuguding
-- **组织 / 仓库**：https://github.com/UGooTo/CanvasX
-- **许可**：`LICENSE` — 个人免费、禁止商业用途、衍生须保持开源并注明来源、商用须书面授权、已申请著作权
-- **状态**：阶段 0–1 地基已跑通（可运行的纵向切片），功能重写按里程碑推进中
-
----
-
-## 它是什么
-
-CanvasX 是原「鱼骨超级画布」的重构版：**保留用户熟悉的界面语义与核心能力域，重写底层架构**，
-从「单机单进程、JSON 文件、无认证」升级为「本地桌面应用 + 在线账号 + 统一模型网关 + 持久化任务引擎」。
-
-- 形态：Windows `.exe` / macOS `.app`（Tauri 2），**不依赖本地黑窗、不需要云服务器算力**
-- 算力：统一走 `https://api.ugooto-ai.com/v1`（OpenAI 兼容为主，多协议族能力路由）
-- 账号：Casdoor OIDC + PKCE 在线登录，支持 VIP / 积分钱包（预留变现）
-- 重心：**批量任务台**（第一重点），画布 DAG（第二重点），素材 / 设置 / 钱包辅助
+> **开源免费** · 电商批量产品图 / 详情图生成 · 本地桌面工作台（Tauri 2 + Python sidecar）
+>
+> 版本基线：v0.1.23 · 平台：Windows x64 / macOS（Apple Silicon + Intel）/ Linux x64
+>
+> 本文件只讲**安装、升级、卸载、排障与开发环境**。功能怎么用见 [`docs/13-操作手册.md`](docs/13-操作手册.md)。
 
 ---
 
-## 架构速览
+## 1. 它是什么
 
+CanvasX 是一个**装在本机的桌面应用**：
+
+- 界面与画布在本地（Tauri + WebView2），不依赖浏览器、不开命令行黑窗；
+- 模型调用由本地 sidecar（Python FastAPI，仅监听 `127.0.0.1`）统一转发到算力池；
+- 账号（可选）走 Casdoor OIDC；不配置云端账本时自动进入本机模式，免登录可用；
+- 图片、画布、任务数据全部落在本机 `%APPDATA%\CanvasX`，不上传第三方。
+
+主要能力：**AI 对话中心**（文本对话 / 图片生成 / 批量生图，支持附件分析、贴纸/电商/跨境三专家、通用技能）、批量任务台（平台规格 × SKU 批量出图）、无限画布（节点连线编排、生成历史与复现）、素材库（本地 + 在线）、多平台图片规格（8 平台 17 条）。
+
+---
+
+## 2. 系统要求
+
+| 项 | 要求 |
+|---|---|
+| 操作系统 | Windows 10 1809+ / 11（x64）；macOS 11+（Apple Silicon / Intel）；Linux x64（主流发行版） |
+| 运行库 | WebView2 Runtime（Windows，Win11 自带）；macOS / Linux 用系统 WebView |
+| 内存 | 最低 4 GB，建议 8 GB（批量出图与画布同时开） |
+| 磁盘 | 程序约 150 MB；素材按实际图片占用增长，建议预留 2 GB |
+| 网络 | 首次拉模型目录、生成图片需要联网；断网可打开已有画布与素材 |
+| 权限 | Windows 普通用户即可安装（安装向导可选「仅为我安装」或「所有用户」） |
+
+> 不需要预装 Python、Node.js 或任何运行环境 —— sidecar 已用 PyInstaller 打包成**自包含单文件程序**（`canvasx-sidecar`）随安装包分发。
+
+---
+
+## 3. 安装
+
+### 3.1 获取安装包
+
+按平台从 GitHub Releases 取对应产物：
+
+| 平台 | 产物 |
+|---|---|
+| Windows x64 | `CanvasX_<版本>_x64-setup.exe`（NSIS 安装向导，含 MultiUser 安装模式 + 许可协议 + 品牌横幅） |
+| macOS（Apple Silicon / Intel） | `CanvasX_<版本>_aarch64.dmg` / `CanvasX_<版本>_x64.dmg`（ad-hoc 签名） |
+| Linux x64 | `CanvasX_<版本>_amd64.deb` / `.AppImage` |
+
+**务必核对 SHA256**（防下载损坏 / 被替换）——每个产物旁的 `*.sha256` 文件即为正确值，或对 Windows 安装包用：
+
+```powershell
+certutil -hashfile CanvasX_<版本>_x64-setup.exe SHA256
 ```
-┌───────────────────────────── 本地桌面应用 (Tauri 2) ─────────────────────────────┐
-│  React 19 + TS  批量任务台 / 画布 / 素材 / 设置 / 钱包                              │
-│        │ HTTP (127.0.0.1:8787, 仅本机)                                            │
-│  Python sidecar (FastAPI)                                                          │
-│   ├─ auth      Casdoor JWKS 校验 / PKCE 辅助                                       │
-│   ├─ gateway   统一模型网关：286 模型 → 能力路由 → 适配器                           │
-│   ├─ engine    持久化任务状态机 + 队列 + 后处理流水线                                │
-│   ├─ billing   钱包镜像 / 积分账本 / 用量计量 / 中转站解锁码                        │
-│   └─ db        SQLite(WAL) + 本地文件素材库                                        │
-└───────────────────────────────────┬─────────────────────────────────────────────┘
-                                    │ HTTPS
-                ┌───────────────────┴────────────────────┐
-                │  auth.ugooto.cn   Casdoor 身份 (OIDC)    │
-                │  api.ugooto-ai.com 算力 / 模型目录        │
-                │  云端账本(规划中) 权威积分 / 短期算力令牌  │
-                └────────────────────────────────────────┘
-```
 
-**关键边界**：平台母密钥、VIP 扣费的权威账本只在云端；本地只持有短期令牌与账本镜像。
-BYOK 的 key 存系统钥匙串，本地服务只监听 `127.0.0.1`。
+不一致就重新下载，不要安装。
+
+### 3.2 安装（Windows）
+
+1. 双击 `CanvasX_<版本>_x64-setup.exe`。
+2. 若弹出 SmartScreen「Windows 已保护你的电脑」：点「更多信息」→「仍要运行」。安装包未做商业代码签名，属正常提示。
+3. 选择语言（简体中文 / English）。
+4. 阅读并接受许可协议（源码可见的非商业许可，详见第 9 节）。
+5. 选择安装模式：
+   - **仅为我安装**（默认，无需管理员权限，装在 `%LOCALAPPDATA%\Programs\CanvasX`）；
+   - **为所有用户安装**（需管理员，装在 `Program Files\CanvasX`）。
+6. 选择开始菜单文件夹（默认 `CanvasX`），点「安装」。
+7. 完成后可直接勾选启动。
+
+### 3.3 安装（macOS）
+
+1. 打开 `CanvasX_<版本>_*.dmg`，把 `CanvasX` 拖入「应用程序」。
+2. 首次打开若提示「无法验证开发者」：右键（或 Ctrl+点击）应用图标 →「打开」→ 再点「打开」。安装包用 ad-hoc 签名（未公证），属预期提示。
+3. sidecar 首次启动需 3–8 秒（自包含程序解压启动），顶栏状态点变绿即就绪。
+
+### 3.4 安装（Linux）
+
+1. `.deb`：`sudo dpkg -i CanvasX_<版本>_amd64.deb`（依赖 WebKitGTK，发行版一般自带）。
+2. `.AppImage`：`chmod +x CanvasX_<版本>_amd64.AppImage && ./CanvasX_<版本>_amd64.AppImage`。
+
+### 3.5 首次启动
+
+1. 双击 CanvasX（Windows/macOS）或运行 AppImage。
+2. 窗口打开后，顶栏状态点应为绿色并显示「就绪」。首次启动 sidecar 需要 2–5 秒，若显示「未就绪」见第 7 节。
+3. 打开「设置 → API Key」，粘贴你的算力池 Key（必填，否则无法拉模型与出图），保存后模型列表会自动刷新。
+4. 回到「批量任务台」或「＋ 新对话」，即可开始使用。
+5. 随时点左下角 **《一分钟上手指南》** 打开操作手册。
+
+> Key 只保存在本机设置中、不写入日志；重启应用后需要重新填写（当前版本的刻意设计）。
 
 ---
 
-## 双模式算力
+## 4. 数据放在哪
 
-| 模式 | 说明 | 凭据 |
+| 路径 | 内容 |
+|---|---|
+| `%APPDATA%\CanvasX\canvasx.db` | SQLite 数据库（任务、用量、素材索引、设置） |
+| `%APPDATA%\CanvasX\canvases.json` | 画布索引（标题、分组、体积、封面更新时间） |
+| `%APPDATA%\CanvasX\canvas-<id>.json` | 单张画布完整文档（节点、连线、viewpoint、生成记录） |
+| `%APPDATA%\CanvasX\canvas-<id>.cover` | 画布封面缩略图（dataURL） |
+| `%APPDATA%\CanvasX\assets\` | 上传/生成的素材文件 |
+| `%APPDATA%\CanvasX\output\` | 导出产物 |
+| `%APPDATA%\CanvasX\sidecar.log` | 后端运行日志（排障第一入口） |
+
+**备份**：退出应用后，整目录复制即为完整备份（含画布、素材、设置）。恢复时整目录覆盖回原位。
+
+**迁移到另一台机器**：复制整个 `CanvasX` 目录到新机器的同位置即可；API Key 需重新填写。
+
+---
+
+## 5. 升级
+
+- 直接运行新版本安装包覆盖安装，**数据不丢**（数据在 `%APPDATA%`，卸载不删）。
+- Windows 安装前会自动结束残留的 sidecar 进程（`canvasx-sidecar.exe`），避免旧版文件占用导致覆盖失败。
+- 覆盖安装后首次启动会做一次数据库结构补齐（只增表，不改旧表）。
+- 想保留旧版回退：安装前把整个 `CanvasX` 数据目录复制一份即可。
+
+---
+
+## 6. 卸载
+
+- **Windows**：设置 → 应用 → CanvasX → 卸载；或开始菜单 `CanvasX` 文件夹中的卸载入口。
+- **macOS**：把「应用程序」里的 `CanvasX` 拖入废纸篓。
+- **Linux**：`sudo dpkg -r canvasx`（deb）。
+
+说明：
+
+- 卸载只移除**程序文件**，`%APPDATA%\CanvasX`（Windows）/ `~/Library/Application Support/CanvasX`（macOS）/ `~/.local/share/CanvasX`（Linux）里的画布、素材、设置**默认保留**。
+- 如需彻底清除：卸载后手动删除上述数据目录（此操作不可恢复，建议先备份）。
+- 若卸载时报「文件被占用」，通常是 sidecar 尚未退出；等 10 秒重试，或任务管理器结束 `canvasx-sidecar.exe` 后再卸载。
+
+---
+
+## 7. 常见问题
+
+| 现象 | 原因 | 处理 |
 |---|---|---|
-| **A · BYOK** | 用户填自己的中转站 key，自主选模型与算力 | 系统钥匙串，不入库、不落盘 |
-| **B · VIP/积分** | 无需自带 key，用积分换算中转站算力，按 usage 三段式扣费 | 云端签发短期算力令牌；**平台母密钥绝不下发客户端** |
+| 顶栏红点「未就绪」 | sidecar 未起来 / 端口占用 / 被安全软件拦截 | 看 `%APPDATA%\CanvasX\sidecar.log` 末尾；关闭安全软件对 `canvasx-sidecar` 的拦截；重开应用 |
+| 提示「请用 CanvasX 桌面应用打开」 | 用浏览器直接开了前端 | 必须从桌面应用启动 |
+| 安装时提示文件被占用 | 旧版 sidecar 未退出 | 任务管理器结束 `canvasx-sidecar.exe`，或重启后重装 |
+| 模型列表为空 | 未填 Key / 网络不通 / Key 失效 | 设置里重填 Key；确认可访问 `api.ugooto-ai.com` |
+| 生成一直「排队中」 | 上游任务排队或异步未返回 | 等 10 分钟自动超时；可用任务队列里取消后重试 |
+| 画布缩略图不显示 | 保存时导出快照失败 | 不影响数据；重新保存一次即可生成封面 |
+| 中文乱码 / 界面英文 | 语言设置 | 设置 → 语言，切换后重启界面 |
+| 杀毒软件报毒 | 未签名 exe + 本地起子进程 | 加白名单；核对 SHA256 确认来源 |
 
-切换中转站默认锁定，需在设置里输入解锁码（本地仅存 PBKDF2 哈希，明文不落盘）。
+> 注：v0.1.22 及更早版本 sidecar 是「随包 Python 解释器」，在未装 Python / VC 运行库的干净机器上可能报「后端未就绪（os error 10061）」。v0.1.23 起 sidecar 已用 PyInstaller 打包为**自包含单文件程序**，彻底解决此问题，无需再预装任何运行环境。
+
+日志排查顺序：`sidecar.log` → 数据目录下 `canvasx.db`（可用任意 SQLite 工具只读查看）→ 应用内「设置 → 说明」。
 
 ---
 
-## 电商规格预设
+## 8. 开发环境（源码运行）
 
-拼多多 / Temu / TikTok Shop / 抖音小店 / 亚马逊 / 淘宝 / 京东 / 微信小店，
-见 `resources/platform-presets.json` 与 `docs/08-平台图片规格表.md`。上线前请复核平台最新规则。
+### 8.1 依赖
 
----
+- Node.js 20+
+- Rust stable + VS Build Tools（MSVC，Windows）
+- Python 3.13（仅开发态；发布时用 PyInstaller 打成自包含单文件，不再复制解释器）
+- WebView2 Runtime（Windows）
 
-## 快速开始（开发态）
+### 8.2 一键启动（Windows）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/dev.ps1
+```
+
+脚本会：建 venv 并装 sidecar 依赖 → 后台以无窗口方式起 sidecar（127.0.0.1:8787）→ 启动前端 dev server。
+
+### 8.3 手动启动（三终端）
 
 ```bash
-# 1) 后端 sidecar
+# 1) 后端
 cd apps/sidecar
-python -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # Windows
-CANVASX_DEV_MODE=1 python run.py
+python -m venv .venv && .venv/Scripts/pip install -r requirements.txt pyinstaller
+set CANVASX_DEV_MODE=1 && python run.py
 
-# 2) 前端（另一个终端）
+# 2) 前端
 cd apps/web
 npm install && npm run dev
 
@@ -89,43 +192,61 @@ cd apps/desktop
 npm install && npm run tauri dev
 ```
 
-生产打包见 `docs/05-双平台打包.md` 与 `scripts/`。
-配置说明见 `.env.example` — **任何真实密钥都不得写入该文件、代码或 git 历史**。
+CSP 已放行 `127.0.0.1:8787` 与 `1420`；不要把 sidecar 暴露到 `0.0.0.0`。
 
-### 跑通验证
+### 8.4 构建安装包
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
+```
+
+流程：构建前端 → PyInstaller 打包 sidecar 为 `canvasx-sidecar.exe`（`apps/sidecar/canvasx-sidecar.spec`）→ 复制进 `runtime/` → `tauri build --bundles nsis` → 产物在
+`apps/desktop/src-tauri/target/release/bundle/nsis/CanvasX_<版本>_x64-setup.exe`。
+
+发版前版本号必须同步：`apps/desktop/src-tauri/tauri.conf.json`、`apps/desktop/package.json`、`apps/web/package.json`、`Cargo.toml`（以及 `apps/sidecar/canvasx/config.py` 的 `APP_VERSION`）。
+
+macOS / Linux 构建走 GitHub Actions（`.github/workflows/release.yml`）：三个平台各自用 PyInstaller 打对应平台的 sidecar，再 Tauri 打包（macOS ad-hoc 签名 `codesign --sign -`，Linux 出 deb + AppImage）。
+
+### 8.5 自测
 
 ```bash
-# 地基自测 12 项（RS256 验签 / 状态机 / SQLite / OpenAPI / pythonw stdio 兜底）
-python tests/test_groundwork.py
-
-# 端到端 15 项（需先启动 sidecar；真实拉模型、真实调用、批量任务闭环）
-python tests/test_e2e.py
-
-# 前端类型检查 + 生产构建
-cd apps/web && npm run build
-```
-
-sidecar 运行只需 `fastapi / uvicorn / httpx` 三个纯 Python 包：Casdoor 令牌校验不强制 `PyJWT`/`cryptography`，缺失时自动走纯标准库 RS256 实现，双平台包无需携带加密二进制。
-
----
-
-## 目录
-
-```
-apps/sidecar/   Python FastAPI 分层服务（数据库 / 网关 / 引擎 / 计费）
-apps/web/       React 19 + TS + Vite 前端
-apps/desktop/   Tauri 2 Rust 壳 + 打包配置
-resources/      平台规格、提示词模板、i18n（从原项目保留的抽象资产）
-scripts/        双平台构建 / 开发 / 签名脚本
-tests/          地基自测 + 端到端 HTTP 验证（零凭据）
-docs/           详细技术设计（ER、接口契约、状态机、里程碑…）
+python tests/test_groundwork.py     # 地基 12 项（无需网络/凭据）
+python tests/test_e2e.py            # 端到端 15 项（需先起 sidecar）
+cd apps/web && npm run build        # 类型检查 + 生产构建
 ```
 
 ---
 
-## 安全与合规
+## 9. 许可与署名
 
-- 本仓库**不含任何明文密码 / API Key**；凭据通过环境变量或系统钥匙串注入
-- `.env`、`.venv`、`*.db`、`output/`、`logs/` 已在 `.gitignore` 中排除
-- 本许可证属「源码可见的非商业许可」，非 OSI 认证开源许可证；如需严格合规的双许可方案见 `docs/00-技术设计总览.md`
-- 衍生作品必须显著署名 CanvasX / yuguding / 仓库地址
+- 许可：`LICENSE` —— 个人免费使用，**禁止商业用途**；衍生作品须保持开源并注明来源；商用需书面授权。
+- 作者：DingYuChun · 仓库：https://github.com/UGooTo/CanvasX
+- 版权：Copyright © 2026 DingYuChun
+- 平台图片规格数据查自各平台 2026 年公开规则，**上线前请以平台官方最新规则复核**。
+
+---
+
+## 10. 目录速览（源码）
+
+```
+apps/sidecar/   Python FastAPI：路由 / 网关 / 任务引擎 / 计费 / 数据库
+apps/web/       React 19 + TS + Vite：批量台 / 画布 / 素材 / 设置
+apps/desktop/   Tauri 2 壳 + 打包配置（NSIS / 图标 / 安装钩子）
+resources/      平台规格、提示词模板、在线目录、i18n
+scripts/        开发启动 / 双平台构建 / 品牌资产生成
+tests/          地基自测 + 端到端验证
+docs/           设计文档（含 12-插件落地方案、13-操作手册）
+release/        已构建的安装包（不入库）
+```
+
+---
+
+## 11. 版本记录与产物
+
+| 版本 | 主要变化 | 产物 |
+|---|---|---|
+| 0.1.23 | sidecar 改 PyInstaller 自包含单文件（修复 10061）+ AI 对话中心收尾（结果卡三键/参考图套图/上下文滑动窗口/结果缓存/省钱助手/30 天清理）+ macOS/Linux 构建 | Windows/macOS/Linux 三平台 |
+| 0.1.22 | AI 对话中心 P3–P5：附件分析 + 图片生成 + 批量生图 | `CanvasX_0.1.22_x64-setup.exe` |
+| 0.1.10 | 插件 P0（协议/校验/存储）+ 许可字体排版 + 指南按钮 | `release/CanvasX_0.1.10_x64-setup.exe` |
+
+完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。

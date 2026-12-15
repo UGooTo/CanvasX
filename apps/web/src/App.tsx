@@ -4,7 +4,10 @@ import CanvasListPage from './pages/CanvasListPage'
 import BatchBoard from './pages/BatchBoard'
 import AssetsPage from './pages/AssetsPage'
 import SettingsPanel from './pages/SettingsPanel'
+import PluginsPage from './pages/PluginsPage'
 import { usePrefs } from './ui/prefs'
+import GuideWindow from './ui/GuideWindow'
+import ChatPage from './chat/ChatPage'
 import type { AppConfig, Me, Page } from './types'
 
 type NavItem = { id: Page; label: string; ico: string }
@@ -18,6 +21,10 @@ export default function App() {
   const [bootErr, setBootErr] = useState('')
   const [showSettings, setShowSettings] = useState(false)
   const [keyReady, setKeyReady] = useState(false)
+  /* 《一分钟上手指南》：nonce 递增用于从入口重新展开（最小化后再点入口即还原） */
+  const [guideOpen, setGuideOpen] = useState(false)
+  const [guideNonce, setGuideNonce] = useState(0)
+  const openGuide = useCallback(() => { setGuideNonce(n => n + 1); setGuideOpen(true) }, [])
 
   /* 后端由桌面壳在窗口之前拉起，IPC 内部自带重试，这里只等结果 */
   const boot = useCallback(async () => {
@@ -46,6 +53,7 @@ export default function App() {
     { title: '', items: [
       { id: 'batch', label: t('nav_batch'), ico: '▦' },
       { id: 'canvas', label: t('nav_canvas'), ico: '◇' },
+      { id: 'chat', label: t('nav_chat'), ico: '＋' },
     ] },
     { title: t('group_project'), items: [{ id: 'project-create', label: t('nav_create'), ico: '＋' }] },
     { title: t('group_assets'), items: [
@@ -60,7 +68,7 @@ export default function App() {
   ]
 
   const titles: Record<Page, string> = {
-    batch: t('nav_batch'), canvas: t('nav_canvas'), 'project-create': t('nav_create'),
+    batch: t('nav_batch'), canvas: t('nav_canvas'), chat: t('nav_chat'), 'project-create': t('nav_create'),
     'assets-mine': t('nav_assets_mine'), 'assets-online': t('nav_assets_online'),
     'workspace-canvas': t('nav_ws_canvas'), vip: t('nav_vip'), plugins: t('nav_plugins'),
     settings: t('settings'),
@@ -94,6 +102,9 @@ export default function App() {
         <div className="sidebar-foot">
           <button className={`btn ${showSettings ? 'btn-primary' : ''}`} style={{ width: '100%' }} onClick={() => setShowSettings(true)}>
             ⚙ {t('settings')}
+          </button>
+          <button className="guide-entry" onClick={openGuide} title="打开 CanvasX 操作手册">
+            {t('nav_guide')}
           </button>
           <div className="foot-links">
             <a href="https://www.ugooto.cn/" target="_blank" rel="noreferrer">访问官网</a>
@@ -135,6 +146,7 @@ export default function App() {
             <>
               {page === 'batch' && <BatchBoard config={config} keyReady={keyReady} onNeedKey={() => setShowSettings(true)} />}
               {page === 'canvas' && <CanvasListPage />}
+              {page === 'chat' && <ChatPage onJumpBatch={() => setPage('batch')} />}
               {page === 'assets-mine' && <AssetsPage initial="mine" />}
               {page === 'assets-online' && <AssetsPage initial="online" />}
               {page === 'workspace-canvas' && <WorkspaceCanvas />}
@@ -145,6 +157,8 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {guideOpen && <GuideWindow key={guideNonce} onClose={() => setGuideOpen(false)} />}
     </div>
   )
 }
@@ -159,16 +173,7 @@ function Placeholder({ title, note }: { title: string; note: string }) {
 }
 
 function Plugins() {
-  return (
-    <>
-      <section className="card hero"><h2>插件与开发</h2><p>扩展入口预留：模型适配器、工作流节点、批量导出器。</p></section>
-      <div className="grid three">
-        {['模型适配器', '自定义节点', '批量导出器'].map(x => (
-          <section className="card" key={x}><h2>{x}</h2><p className="muted small">预留位 · 后续版本开放</p></section>
-        ))}
-      </div>
-    </>
-  )
+  return <PluginsPage />
 }
 
 function ProjectCreate() {

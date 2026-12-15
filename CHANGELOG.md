@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.23 (2026-12-15) — AI 对话中心收尾 + sidecar 自包含打包（修复 10061）+ 三平台
+
+- **sidecar 改 PyInstaller 自包含单文件**（`canvasx-sidecar`，约 33 MB）：彻底甩掉「复制系统 Python」方案，修复干净目标机「后端未就绪 os error 10061」根因。安装包体积 147.8 MB → 36.4 MB（↓75%）。`config.py` 资源目录兼容 frozen（`sys._MEIPASS`）；Rust `locate_sidecar` 优先找自包含 exe；NSIS 钩子改杀 `canvasx-sidecar.exe`。
+- **AI 对话中心 6 项收尾**：① 生图结果卡三键（加入画布 / 下载 / 存资产库，画布新增 `canvasx.image-drop` 投递）；② 图片生成参考图套图变体；③ 上下文滑动窗口（8k tokens 预算，超出丢最老）；④ 生成结果缓存（同 prompt 7 天命中复用，`generation_cache` 表）；⑤ 省钱助手（生成前明示张数/SKU 预估）；⑥ 历史会话 30 天物理清理（启动时执行）。
+- **三平台构建**（`.github/workflows/release.yml`）：Windows NSIS / macOS dmg（Apple Silicon + Intel，ad-hoc 签名 `codesign --sign -`）/ Linux deb + AppImage；各平台用 PyInstaller 打对应 sidecar。
+- 新增依赖：Pillow / pypdf / python-docx / openpyxl（附件图片压缩 + 文档本地抽取）。
+- README 补三平台安装说明 + PyInstaller 打包说明（保留抬头 badges 与署名）。
+
+## 0.1.22 (2026-12-15) — AI 对话中心 P3–P5：附件分析 + 图片生成 + 批量生图
+
+- 附件上传（图片压缩长边 ≤768 / 文档本地抽取 pdf·docx·xlsx·txt）、视觉分析（文档有文本走纯文本零算力，图片走视觉模型并写回 summary 缓存）、3 预设专家 + 6 预装技能、设置页「视觉模型」绑定。
+- 图片生成（1–4 张，b64_json/url 均落资产库）、批量生图（复用 batch 引擎，任务卡跳转）。
+
+## 0.1.21 (2026-12-15) — AI 对话中心 P2：流式输出
+
+- Rust `cx_chat_stream` Channel 透传 + sidecar `/chat/stream` SSE 打字机 + 停止生成；网关修复 usage 回传（`stream_options` + 先取 usage 再判 choices）。
+
+## 0.1.20 (2026-12-15) — AI 对话中心 P1：对话壳
+
+- 导航「＋ 新对话」+ ChatPage + 历史抽屉（分组/删除）+ 会话 CRUD + 文本对话（自动标题）。
+
 ## 0.1.15 (2026-12-14) — 电商插件包（P5）：三包九节点
 
 - **内置电商插件包**（`resources/plugins/`，随安装包分发）：

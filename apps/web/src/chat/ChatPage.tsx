@@ -364,8 +364,8 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
               </>
             )}
             {busy
-              ? <button className="btn btn-danger" onClick={() => void stop()}>停止</button>
-              : <button className="btn btn-primary" disabled={!input.trim()} onClick={() => void send()}>发送</button>}
+              ? <button className="chat-send chat-stop" onClick={() => void stop()}>停止</button>
+              : <button className="chat-send" disabled={!input.trim()} onClick={() => void send()}>发送</button>}
           </div>
           {costHint && <div className="chat-cost-hint">💡 {costHint}</div>}
           {(expert || skills.length > 0) && (

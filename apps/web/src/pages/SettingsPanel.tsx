@@ -119,6 +119,15 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
       <div className="settings-main">
         <section className="card">
           <h2>平台信息 <span className="tag">Key 只存内存，不落盘、不记录</span></h2>
+          <a className="api-register-box" href="https://api.ugooto-ai.com" target="_blank" rel="noreferrer"
+             onClick={e => { e.preventDefault(); void shell.open('https://api.ugooto-ai.com') }}>
+            <span className="api-register-ico">🔑</span>
+            <span className="api-register-body">
+              <b>还没有 API Key？点此注册</b>
+              <small>前往「鱼骨API」官方算力池，免费获取你的专属 API Key</small>
+            </span>
+            <span className="api-register-arrow">api.ugooto-ai.com ↗</span>
+          </a>
           <div className="row">
             <div className="field"><label className="label">平台名称</label><input className="input" value="鱼骨API" readOnly /></div>
             <div className="field"><label className="label">平台 ID</label><input className="input mono" value="ugooto-token-pool" readOnly /></div>

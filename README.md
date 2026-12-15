@@ -1,6 +1,13 @@
+[![官方网站](https://img.shields.io/badge/官方网站-ugooto.cn-blue?style=flat-square)](https://www.ugooto.cn/)
+[![AI 模型](https://img.shields.io/badge/AI%20Models-300%2B-orange?style=flat-square)](https://api.ugooto-ai.com)
+[![发布](https://img.shields.io/github/v/release/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/releases)
+[![最后提交](https://img.shields.io/github/last-commit/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/commits/main)
+[![问题](https://img.shields.io/github/issues/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/issues)
+[![M8ven Verified](https://m8ven.ai/badge/mcp/jayibidi-ugaeo-xaryjk?variant=verified&v=6f7b963ab366917f644f86148e2414d1)](https://m8ven.ai/mcp/jayibidi-ugaeo-xaryjk?s=readme)
+[![官网](https://img.shields.io/badge/Official%20Website-ugooto.cn-blue?style=for-the-badge)](https://www.ugooto.cn/)
 # CanvasX
 
-> 面向电商批量产品图 / 详情图生成的本地桌面应用 · 重计算在本地，身份与账本在云端
+> **开源免费**面向电商批量产品图 / 详情图生成的本地桌面应用 · 重计算在本地，身份与账本在云端
 
 - **作者**：yuguding
 - **组织 / 仓库**：https://github.com/UGooTo/CanvasX

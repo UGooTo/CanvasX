@@ -1,6 +1,6 @@
 [package]
 name = "canvasx-desktop"
-version = "0.1.27"
+version = "0.1.28"
 description = "CanvasX - 电商批量产品图与详情图生成桌面应用"
 authors = ["DingYuChun"]
 edition = "2021"

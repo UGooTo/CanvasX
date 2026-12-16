@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.28 (2026-12-16) — 音色库扩到 79 条（中文全量按需拉取）+ 菜单/文案微调
+
+- **音色库方案 B（按需拉取 + 本地缓存，所有中文音色）**：保留原有 15 条离线 Edge 音色不动，新增导入脚本 `scripts/import-libtv-voices.mjs`，从 DX OS 角色素材目录导入 **64 条中文音色**（`中文(普通话)` 58 + `中文(粤语)` 6，含沉稳高管、病娇弟弟、机械战甲、御姐音色、温柔学姐等），写入 `resources/online-catalog.json`（合计 4424 条，voice 79 条，元数据仅 +约 120KB）。
+  - **音频不随包分发**：每条只带 `sha256/size` 元数据；首次播放由 sidecar `_fetch_voice_sample` 向 `https://api.dx-os.com/v1/character-assets/{id}/{sha256}/thumbnail` 拉取，边下边算 sha256 + 长度校验，原子落盘 `data_dir/voice-cache/<sha256>.mp3`，命中缓存后离线可用（实测首次 2.8–3.8s，二次 0.057s）。
+  - 授权信息（`license`/`licenseUrl`/`sourceUrl`）原样保留，不伪造成自有素材。
+  - 校验：64/64 条全部拉取成功且 sha256/size 对齐、MP3 头合法；`/preview` 带 Range 返回 206；打包后的 `canvasx-sidecar.exe` 冒烟同样通过（79 条 voice、按需拉取 sha 一致、Edge 离线音色正常）。
+  - `scripts/build-voice-catalog.mjs` 改为只重放 `edge-voice-*`，不再误删导入的 libtv 条目。
+- **主菜单**：修复「＋ + 新任务」双加号，改回「＋ 新对话」（去掉标签里的第二个 +）。
+- **API 设置注册文案**：第二行去掉前导「- 」，改为换行后顶格「选「智能自动」- 提交 - 复制并保存「专属 API Key」- 粘贴进来」。
+- 发布：`CanvasX_0.1.28_x64-setup.exe`（36.98 MiB），SHA256 `6a85cd7579fe11fa7e2b3aa5f3ec6ecdd06e2d6f728cbd67e4274316dc362b1c`（音频不随包，包体与 0.1.27 基本持平）。
+
 ## 0.1.27 (2026-12-16) — 音色试听真修复 + API 注册文案 + 主菜单顺序 + 团队协作
 
 - **音色试听（方案 A，彻底修好）**：22 → **15 条**音色，每条随包内置一条 Edge TTS 预合成样音（`resources/voice-samples/*.mp3`，共 663 KB），目录回填 `sample{sha256,size,mime}` 与 `demoUrl=/online-assets/<id>/sample`。新增 `GET /online-assets/{asset_id}/sample` 返回 base64，前端点播放才按需拉取 → Blob → `<audio>`，卸载 revoke。**根因三连**：① `<audio src="/api/...">` 在 Tauri 桌面壳不可达（零 URL 红线）；② sidecar venv 未装 edge-tts，按需合成必失败（7.2.x 还会被 Sec-MS-GEC 403）；③ 9 个 style 音色已被微软下线（合成报 1007），从目录移除并补入粤语晓佳 / 湾湾晓雨。

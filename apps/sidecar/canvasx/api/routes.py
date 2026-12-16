@@ -780,10 +780,64 @@ def _find_voice(asset_id: str) -> dict | None:
     return a
 
 
-async def _voice_sample_file(a: dict) -> Path:
-    """取音色试听样音（方案 A：随包分发的 resources/voice-samples 优先，其次磁盘缓存，最后在线合成）。
+async def _fetch_voice_sample(a: dict, cache_dir: Path) -> Path:
+    """方案 B：按需从官方分发端点拉取样音 → 校验 sha256/size → 原子写入本地缓存。
 
-    返回 mp3 文件路径；失败抛 502。热路径全部命中随包样音，不联网、不依赖用户机器 TTS。
+    缓存按 sha256 命名（`<data_dir>/voice-cache/<sha256>.mp3`），命中即离线可用；
+    失败不落半截文件，抛 502 由前端展示具体原因。
+    """
+    import uuid
+
+    sample = a.get("sample") or {}
+    sha = str(sample.get("sha256") or "")
+    size = int(sample.get("size") or 0)
+    aid = str(a.get("id") or "")
+    if not (sha and size and aid):
+        raise HTTPException(502, "音色缺少样音元数据，无法按需下载")
+    mp3 = cache_dir / f"{sha}.mp3"
+    try:
+        if mp3.exists() and mp3.stat().st_size == size:
+            return mp3
+    except OSError:
+        pass
+    url = f"https://api.dx-os.com/v1/character-assets/{aid}/{sha}/thumbnail"
+    tmp = cache_dir / f"{sha}.{uuid.uuid4().hex}.part"
+    try:
+        timeout = httpx.Timeout(30.0, connect=10.0)
+        h = _hl.sha256()
+        n = 0
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as cli:
+            async with cli.stream("GET", url, headers={"Accept": "audio/mpeg"}) as r:
+                if r.status_code != 200:
+                    raise HTTPException(502, f"音色样音下载失败（HTTP {r.status_code}）")
+                with tmp.open("wb") as fh:
+                    async for chunk in r.aiter_bytes(64 * 1024):
+                        n += len(chunk)
+                        if n > size:
+                            raise HTTPException(502, "音色样音大小超出清单声明，已中止")
+                        h.update(chunk)
+                        fh.write(chunk)
+        if n != size or h.hexdigest() != sha:
+            raise HTTPException(502, "音色样音校验失败（sha256/长度不符），请重试")
+        tmp.replace(mp3)
+        return mp3
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, f"音色样音下载失败（需联网）：{exc}") from exc
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+async def _voice_sample_file(a: dict) -> Path:
+    """取音色试听样音，三级查找：
+
+    1. 随包离线样音 `resources/voice-samples/<voiceId>.mp3`（15 条 Edge 音色，零网络）；
+    2. 方案 B：目录带 `sample.sha256` 的条目（64 条 libtv 中文音色）→ `voice-cache/<sha>.mp3`，
+       未命中则向官方分发端点按需拉取并校验缓存；
+    3. 旧逻辑兜底：Edge 在线合成 `voice-cache/<sha256(voiceId|text)>.mp3`。
+
+    返回 mp3 文件路径；失败抛 502。
     """
     from ..config import RESOURCE_DIR
     voice_id = (a.get("voice") or {}).get("voiceId", "")
@@ -793,11 +847,14 @@ async def _voice_sample_file(a: dict) -> Path:
     if bundled.exists() and bundled.stat().st_size > 0:
         return bundled
 
-    text = str(a.get("demoText") or f"你好，我是{a.get('title', '这个音色')}，这是一段试听。")
-    cache_key = _hl.sha256(f"{voice_id}|{text}".encode("utf-8")).hexdigest()
     s = get_settings()
     cache_dir = s.data_dir / "voice-cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
+    if (a.get("sample") or {}).get("sha256"):
+        return await _fetch_voice_sample(a, cache_dir)
+
+    text = str(a.get("demoText") or f"你好，我是{a.get('title', '这个音色')}，这是一段试听。")
+    cache_key = _hl.sha256(f"{voice_id}|{text}".encode("utf-8")).hexdigest()
     mp3 = cache_dir / f"{cache_key}.mp3"
     if mp3.exists() and mp3.stat().st_size > 0:
         return mp3

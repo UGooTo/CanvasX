@@ -64,9 +64,9 @@ const voices = VOICES.map(([name, voiceId, gender, ageGroup], i) => {
   }
 })
 
-// 合并进已有目录（保留角色/服装/姿势），voice 覆盖重放
+// 合并进已有目录（保留角色/服装/姿势 + 方案 B 导入的 libtv 中文音色），只重放 edge-voice-*
 const cat = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf-8')) : {}
-const existing = (cat.assets || []).filter(a => a.kind !== 'voice')
+const existing = (cat.assets || []).filter(a => !(a.kind === 'voice' && String(a.id || '').startsWith('edge-voice-')))
 cat.format = 'dx-character-assets/v1'
 cat.assets = [...existing, ...voices]
 cat.total = cat.assets.length

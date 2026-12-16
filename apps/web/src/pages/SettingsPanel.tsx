@@ -127,7 +127,7 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
               <small className="api-register-steps">
                 操作：前往「鱼骨API」官方算力池：注册账号 / 登录后进入「控制台」-「API令牌」-「添加令牌」
                 <br />
-                - 选「智能自动」- 提交 - 复制并保存「专属 API Key」- 粘贴进来
+                选「智能自动」- 提交 - 复制并保存「专属 API Key」- 粘贴进来
               </small>
             </span>
             <span className="api-register-arrow">api.ugooto-ai.com ↗</span>

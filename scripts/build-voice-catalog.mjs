@@ -14,6 +14,8 @@ const LIC = '微软 Edge 在线语音演示接口（免费试听），音色与�
 const LIC_URL = 'https://github.com/rany2/edge-tts'
 
 // 中文音色（Edge TTS 稳定 voiceId）：name / voiceId / gender / ageGroup
+// 只收录「当前在线可用」的 voiceId —— 2026-12 实测：晓辰/晓涵/晓墨/晓秋/晓睿/晓双/晓颜/晓悠/晓甄
+// 这 9 个 style 音色已从 Edge 朗读接口下线（合成必报 1007），留着卡片会打「音频加载失败」，故移除。
 const VOICES = [
   ['晓晓（女声·普通话）', 'zh-CN-XiaoxiaoNeural', 'Female', 'Adult'],
   ['晓伊（女声·活泼）', 'zh-CN-XiaoyiNeural', 'Female', 'Adult'],
@@ -21,19 +23,12 @@ const VOICES = [
   ['云希（男声·阳光）', 'zh-CN-YunxiNeural', 'Male', 'Adult'],
   ['云夏（男声·少年）', 'zh-CN-YunxiaNeural', 'Male', 'Youth'],
   ['云扬（男声·播报）', 'zh-CN-YunyangNeural', 'Male', 'Adult'],
-  ['晓辰（女声·温情）', 'zh-CN-XiaochenNeural', 'Female', 'Adult'],
-  ['晓涵（女声·温柔）', 'zh-CN-XiaohanNeural', 'Female', 'Adult'],
-  ['晓墨（女声·知性）', 'zh-CN-XiaomoNeural', 'Female', 'Adult'],
-  ['晓秋（女声·成熟）', 'zh-CN-XiaoqiuNeural', 'Female', 'Adult'],
-  ['晓睿（女声·磁性）', 'zh-CN-XiaoruiNeural', 'Female', 'Adult'],
-  ['晓双（女声·童趣）', 'zh-CN-XiaoshuangNeural', 'Female', 'Youth'],
   ['晓萱（女声·清新）', 'zh-CN-XiaoxuanNeural', 'Female', 'Adult'],
-  ['晓颜（女声·柔美）', 'zh-CN-XiaoyanNeural', 'Female', 'Adult'],
-  ['晓悠（女声·轻快）', 'zh-CN-XiaoyouNeural', 'Female', 'Adult'],
-  ['晓甄（女声·亲和）', 'zh-CN-XiaozhenNeural', 'Female', 'Adult'],
   ['云枫（男声·粤语）', 'zh-HK-WanLungNeural', 'Male', 'Adult'],
   ['粤语晓曼（女声·粤语）', 'zh-HK-HiuMaanNeural', 'Female', 'Adult'],
+  ['粤语晓佳（女声·粤语）', 'zh-HK-HiuGaaiNeural', 'Female', 'Adult'],
   ['湾湾晓臻（女声·台普）', 'zh-TW-HsiaoChenNeural', 'Female', 'Adult'],
+  ['湾湾晓雨（女声·台普）', 'zh-TW-HsiaoYuNeural', 'Female', 'Adult'],
   ['湾湾云哲（男声·台普）', 'zh-TW-YunJheNeural', 'Male', 'Adult'],
   ['晓臻（女声·东北）', 'zh-CN-liaoning-XiaobeiNeural', 'Female', 'Adult'],
   ['陕西晓妮（女声·陕普）', 'zh-CN-shaanxi-XiaoniNeural', 'Female', 'Adult'],
@@ -47,6 +42,9 @@ const voices = VOICES.map(([name, voiceId, gender, ageGroup], i) => {
     : voiceId.startsWith('zh-HK') ? '中文(粤语)' : '中文(台湾)'
   const g = gender === 'Male' ? '男声' : gender === 'Female' ? '女声' : '角色音色'
   const age = ageGroup === 'Youth' ? '青年' : ageGroup === 'Adult' ? '成年' : '不限年龄'
+  // 试听文案按音色名定制（2–4 秒），样音由 scripts/build-voice-samples.py 预先合成并随包分发
+  const shortName = name.split('（')[0]
+  const demoText = `你好，我是${shortName}，这是一段试听，欢迎在画布中使用这个声音进行创作。`
   return {
     id: `edge-voice-${voiceId}`,
     kind: 'voice',
@@ -54,11 +52,11 @@ const voices = VOICES.map(([name, voiceId, gender, ageGroup], i) => {
     title: name,
     category: lang,
     tags: [g, age],
-    prompt: `音色 ID：${voiceId}\n语言：${lang}\n演示文本：${DEMO_TEXT}`,
+    prompt: `音色 ID：${voiceId}\n语言：${lang}\n演示文本：${demoText}`,
     adult: false,
-    // 试听样本：服务端按需合成（Edge TTS 在线接口），files/<sha256> 只存一份
-    demoUrl: `/api/online-assets/${voiceId}/preview`,
-    demoText: DEMO_TEXT,
+    // 试听样本：随包样音（resources/voice-samples）优先，缺失时服务端在线合成兜底
+    demoUrl: `/online-assets/edge-voice-${voiceId}/sample`,
+    demoText,
     voice: { voiceId, language: lang, gender, ageGroup },
     license: LIC,
     licenseUrl: LIC_URL,

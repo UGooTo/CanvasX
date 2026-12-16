@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.27 (2026-12-16) — 音色试听真修复 + API 注册文案 + 主菜单顺序 + 团队协作
+
+- **音色试听（方案 A，彻底修好）**：22 → **15 条**音色，每条随包内置一条 Edge TTS 预合成样音（`resources/voice-samples/*.mp3`，共 663 KB），目录回填 `sample{sha256,size,mime}` 与 `demoUrl=/online-assets/<id>/sample`。新增 `GET /online-assets/{asset_id}/sample` 返回 base64，前端点播放才按需拉取 → Blob → `<audio>`，卸载 revoke。**根因三连**：① `<audio src="/api/...">` 在 Tauri 桌面壳不可达（零 URL 红线）；② sidecar venv 未装 edge-tts，按需合成必失败（7.2.x 还会被 Sec-MS-GEC 403）；③ 9 个 style 音色已被微软下线（合成报 1007），从目录移除并补入粤语晓佳 / 湾湾晓雨。
+- **CSP 放行 blob 音频**：`app.security.csp` 补 `media-src 'self' blob: data:`、`img-src ... blob:`；前端再加 `data:audio/mpeg;base64,...` 二次兜底，且失败提示显示具体原因。
+- **API 设置文案**：鱼骨API 平台信息小字改为分两步的操作链路（控制台 → API令牌 → 添加令牌 → 智能自动 → 复制 Key → 粘贴），两行显示。
+- **主菜单顺序**：`+ 新任务`（原「新对话」）→ 全部画布 → 批量任务台，默认落地页为 `+ 新任务`。
+- **共享工作台 / 团队协作**：主菜单「工作区管理」→「共享工作台」，二级「管理画布」→「团队协作」；新页面「团队画布协作」，三个 tab（全部 / 分组 / 权限）+ 搜索框 + 可展开分类卡片；分组 tab 支持排序、**重命名、删除**。与「创建项目组」打通：`ProjectCreate` 由 localStorage 改为后端 `/canvas-groups`，并新增 `PATCH /api/canvas-groups/{gid}`。
+- 实测：打包后的 `canvasx-sidecar.exe` 上 15 条音色 `/sample` 全部 200 且 sha256/size 与目录一致、MP3 帧头合法；`/preview` 带 Range 仍返回 206。
+- 发布：`CanvasX_0.1.27_x64-setup.exe`（36.97 MiB），SHA256 `bf7a81a609611ad311d59711923ef9277e29f3466d29c7ba5a263852eafee7c8`。
+
 ## 0.1.23 (2026-12-15) — AI 对话中心收尾 + sidecar 自包含打包（修复 10061）+ 三平台
 
 - **sidecar 改 PyInstaller 自包含单文件**（`canvasx-sidecar`，约 33 MB）：彻底甩掉「复制系统 Python」方案，修复干净目标机「后端未就绪 os error 10061」根因。安装包体积 147.8 MB → 36.4 MB（↓75%）。`config.py` 资源目录兼容 frozen（`sys._MEIPASS`）；Rust `locate_sidecar` 优先找自包含 exe；NSIS 钩子改杀 `canvasx-sidecar.exe`。

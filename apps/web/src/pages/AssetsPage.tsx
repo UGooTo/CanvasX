@@ -259,17 +259,36 @@ function fmt(sec: number) {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
+/** base64 → Blob（音色样音走 IPC 取回，桌面壳里没有可直连的 URL/端口） */
+function b64ToBlob(b64: string, mime: string): Blob {
+  const bin = atob(b64)
+  const len = bin.length
+  const buf = new Uint8Array(len)
+  for (let i = 0; i < len; i++) buf[i] = bin.charCodeAt(i)
+  return new Blob([buf], { type: mime || 'audio/mpeg' })
+}
+
 function VoiceAssetCard({ a, favSet, busy, playingRef, onFav, onToCanvas }: {
   a: OnlineAsset; favSet: Set<string>; busy: boolean
   playingRef: React.MutableRefObject<HTMLAudioElement | null>
   onFav: () => void; onToCanvas: () => void
 }) {
   const audioRef = useRef<HTMLAudioElement>(null)
+  const blobRef = useRef('')
   const [st, setSt] = useState<'idle' | 'pending' | 'playing' | 'failed'>('idle')
   const [cur, setCur] = useState(0)
   const [dur, setDur] = useState(0)
+  const [failMsg, setFailMsg] = useState('')
   const sub = [a.category, ...(a.tags || [])].filter(Boolean).join(' · ')
-  const src = a.demoUrl || ''
+  /* 样音懒加载：点播放才拉一次（preload=none 的等价效果，不预取整页音频） */
+  const ensureSrc = useCallback(async () => {
+    if (blobRef.current) return blobRef.current
+    if (a.demoUrl && !a.demoUrl.startsWith('/')) { blobRef.current = a.demoUrl; return blobRef.current }
+    const r = await api.get<{ base64: string; mime: string }>(`/online-assets/${a.id}/sample`)
+    if (!r.base64) throw new Error('后端未返回音频数据')
+    blobRef.current = URL.createObjectURL(b64ToBlob(r.base64, r.mime))
+    return blobRef.current
+  }, [a.id, a.demoUrl])
 
   const stop = useCallback(() => {
     const el = audioRef.current
@@ -280,28 +299,44 @@ function VoiceAssetCard({ a, favSet, busy, playingRef, onFav, onToCanvas }: {
     setSt('idle'); setCur(0)
   }, [playingRef])
 
+  /** 播放（含二次兜底：blob 被 CSP 拦时改走 data: 直出，最后才报失败） */
+  const startWith = useCallback(async (el: HTMLAudioElement, url: string) => {
+    el.src = url
+    el.load()
+    await el.play()
+  }, [])
+
   const play = useCallback(async () => {
     const el = audioRef.current
-    if (!el || !src) return
+    if (!el) return
     if (st === 'playing') { stop(); return }
     // 试听互斥：先停掉别卡
     if (playingRef.current && playingRef.current !== el) {
       const other = playingRef.current
       other.pause(); other.currentTime = 0
-      const evt = new Event('voice-stop')
-      other.dispatchEvent(evt)
+      other.dispatchEvent(new Event('voice-stop'))
     }
-    setSt('pending')
+    setSt('pending'); setFailMsg('')
     try {
-      if (st === 'failed') el.load()
-      await el.play()
+      const url = await ensureSrc()
+      try {
+        await startWith(el, url)
+      } catch (firstErr) {
+        // 兜底 1：blob: 被拦（旧版 CSP）→ 直接用 data: URL 再试一次
+        const r2 = await api.get<{ base64: string; mime: string }>(`/online-assets/${a.id}/sample`)
+        await startWith(el, `data:${r2.mime || 'audio/mpeg'};base64,${r2.base64}`)
+        setFailMsg('')
+        void firstErr
+      }
       playingRef.current = el
       setSt('playing')
     } catch (err) {
-      if ((err as { name?: string }).name === 'AbortError') { setSt('idle'); return }
+      const name = (err as { name?: string }).name || ''
+      if (name === 'AbortError') { setSt('idle'); return }
       setSt('failed')
+      setFailMsg(String((err as Error).message || name || '未知错误'))
     }
-  }, [src, st, stop, playingRef])
+  }, [st, stop, playingRef, ensureSrc, startWith, a.id])
 
   useEffect(() => {
     const el = audioRef.current
@@ -316,6 +351,7 @@ function VoiceAssetCard({ a, favSet, busy, playingRef, onFav, onToCanvas }: {
       // 卸载即停（拆解规范 5.2.2）
       if (!el.paused) el.pause()
       if (playingRef.current === el) playingRef.current = null
+      if (blobRef.current) { URL.revokeObjectURL(blobRef.current); blobRef.current = '' }
     }
   }, [playingRef])
 
@@ -332,10 +368,10 @@ function VoiceAssetCard({ a, favSet, busy, playingRef, onFav, onToCanvas }: {
         </div>
       </div>
       <div className="voice-play">
-        <audio ref={audioRef} src={src} preload="none"
+        <audio ref={audioRef} preload="none"
           onTimeUpdate={e => setCur(e.currentTarget.currentTime)}
           onDurationChange={e => setDur(e.currentTarget.duration)}
-          onError={() => setSt('failed')} />
+          onError={() => setSt(s => (s === 'pending' || s === 'playing' ? 'failed' : s))} />
         <button className={`voice-btn ${st === 'playing' ? 'on' : ''} ${st === 'pending' ? 'pending' : ''}`}
           onClick={() => void play()}
           aria-label={st === 'playing' ? `暂停 ${a.title}` : st === 'failed' ? `重试试听 ${a.title}` : `试听 ${a.title}`}
@@ -348,10 +384,10 @@ function VoiceAssetCard({ a, favSet, busy, playingRef, onFav, onToCanvas }: {
           ))}
         </div>
         <div className="voice-time">
-          {dur > 0 ? `${fmt(cur)} / ${fmt(dur)}` : st === 'playing' || st === 'pending' ? '试听' : fmt(dur)}
+          {dur > 0 ? `${fmt(cur)} / ${fmt(dur)}` : '试听'}
         </div>
       </div>
-      {st === 'failed' && <div className="voice-fail" role="alert">音频加载失败，点击播放重试</div>}
+      {st === 'failed' && <div className="voice-fail" role="alert">{failMsg ? `音频加载失败：${failMsg}` : '音频加载失败，点击播放重试'}</div>}
       <div className="card-foot">
         <button className="btn" style={{ padding: '2px 8px' }} onClick={onFav} title={favSet.has(a.id) ? '已收藏到「我的资产库」，可在音频分组查看' : '收藏'}>
           {favSet.has(a.id) ? '已收藏' : '♡ 收藏'}

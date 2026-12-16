@@ -5,6 +5,7 @@ import BatchBoard from './pages/BatchBoard'
 import AssetsPage from './pages/AssetsPage'
 import SettingsPanel from './pages/SettingsPanel'
 import PluginsPage from './pages/PluginsPage'
+import TeamPage from './pages/TeamPage'
 import { usePrefs } from './ui/prefs'
 import GuideWindow from './ui/GuideWindow'
 import ChatPage from './chat/ChatPage'
@@ -14,7 +15,7 @@ type NavItem = { id: Page; label: string; ico: string }
 
 export default function App() {
   const { t, lang, setLang, theme, setTheme } = usePrefs()
-  const [page, setPage] = useState<Page>('batch')
+  const [page, setPage] = useState<Page>('chat')
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [me, setMe] = useState<Me | null>(null)
   const [ready, setReady] = useState<'boot' | 'ok' | 'fail'>('boot')
@@ -51,9 +52,9 @@ export default function App() {
 
   const groups: { title: string; items: NavItem[] }[] = [
     { title: '', items: [
-      { id: 'batch', label: t('nav_batch'), ico: '▦' },
-      { id: 'canvas', label: t('nav_canvas'), ico: '◇' },
       { id: 'chat', label: t('nav_chat'), ico: '＋' },
+      { id: 'canvas', label: t('nav_canvas'), ico: '◇' },
+      { id: 'batch', label: t('nav_batch'), ico: '▦' },
     ] },
     { title: t('group_project'), items: [{ id: 'project-create', label: t('nav_create'), ico: '＋' }] },
     { title: t('group_assets'), items: [
@@ -149,7 +150,9 @@ export default function App() {
               {page === 'chat' && <ChatPage onJumpBatch={() => setPage('batch')} />}
               {page === 'assets-mine' && <AssetsPage initial="mine" />}
               {page === 'assets-online' && <AssetsPage initial="online" />}
-              {page === 'workspace-canvas' && <WorkspaceCanvas />}
+              {page === 'workspace-canvas' && (
+                <TeamPage onCreateGroup={() => setPage('project-create')} onGoCanvas={() => setPage('canvas')} />
+              )}
               {page === 'vip' && <Placeholder title={t('nav_vip')} note="本版本不做扣费与订阅，仅保留入口。" />}
               {page === 'plugins' && <Plugins />}
               {page === 'project-create' && <ProjectCreate />}
@@ -178,50 +181,69 @@ function Plugins() {
 
 function ProjectCreate() {
   const [name, setName] = useState('')
-  const [list, setList] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem('canvasx.projects') || '[]') as string[] } catch { return [] }
-  })
-  const add = () => {
+  const [list, setList] = useState<{ id: string; name: string; order: number }[]>([])
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api.get<{ groups: { id: string; name: string; order: number }[] }>('/canvas-groups')
+      setList([...(r.groups || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)))
+    } catch { /* 后端未就绪时留空 */ }
+  }, [])
+  useEffect(() => { void load() }, [load])
+
+  const add = async () => {
     if (!name.trim()) return
-    const next = [...list, name.trim()]
-    setList(next)
-    localStorage.setItem('canvasx.projects', JSON.stringify(next))
-    setName('')
+    setBusy(true)
+    try {
+      await api.post('/canvas-groups', { name: name.trim() })
+      setName(''); setMsg('已创建，可在「共享工作台 → 团队协作」里管理')
+      await load()
+    } catch (e) { setMsg(String((e as Error).message || e)) }
+    finally { setBusy(false) }
   }
+
+  const rename = async (g: { id: string; name: string }) => {
+    const t = window.prompt('重命名项目组', g.name)
+    if (!t?.trim() || t.trim() === g.name) return
+    try { await api.patch(`/canvas-groups/${g.id}`, { name: t.trim() }); await load() }
+    catch (e) { setMsg(String((e as Error).message || e)) }
+  }
+
+  const del = async (g: { id: string; name: string }) => {
+    if (!window.confirm(`删除项目组「${g.name}」？组内画布会变为「未分组」，不会被删除。`)) return
+    try { await api.del(`/canvas-groups/${g.id}`); await load() }
+    catch (e) { setMsg(String((e as Error).message || e)) }
+  }
+
   return (
     <>
-      <section className="card hero"><h2>创建项目组</h2><p>把同一批 SKU / 画布归到一个项目里，便于复现与交接。</p></section>
+      <section className="card hero">
+        <h2>创建项目组</h2>
+        <p>把同一批 SKU / 画布归到一个项目里，便于复现与交接；项目组与「团队协作」共用同一份注册表，建完立刻可管。</p>
+      </section>
       <section className="card">
         <div className="row">
           <div className="field"><label className="label">项目组名称</label>
             <input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="例如 双十一保温杯主图" /></div>
         </div>
-        <button className="btn btn-primary" onClick={add}>创建</button>
+        <button className="btn btn-primary" disabled={busy} onClick={() => void add()}>创建</button>
+        {msg && <div className="note" style={{ marginTop: 10 }}>{msg}</div>}
         <div className="divider" />
         <h2>已创建（{list.length}）</h2>
-        <div className="tiles">{list.map((p, i) => <div className="tile" key={i}>{p}</div>)}</div>
+        <div className="team-grid">
+          {list.map(g => (
+            <div className="team-row" key={g.id}>
+              <div className="team-row-main"><b>{g.name}</b><small className="muted">项目组 · 可在团队协作里展开管理</small></div>
+              <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void rename(g)}>重命名</button>
+              <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void del(g)}>删除</button>
+            </div>
+          ))}
+        </div>
+        {!list.length && <div className="muted small" style={{ padding: 20 }}>还没有项目组，先在上面输入名称创建。</div>}
       </section>
     </>
   )
 }
 
-function WorkspaceCanvas() {
-  const [n, setN] = useState(0)
-  useEffect(() => {
-    try {
-      const g = JSON.parse(localStorage.getItem('canvasx.graph.v2') || '{}') as { nodes?: unknown[] }
-      setN(g.nodes?.length || 0)
-    } catch { setN(0) }
-  }, [])
-  return (
-    <>
-      <section className="card hero"><h2>管理画布</h2><p>当前只有一张主画布；多画布与云端同步在后续版本开放。</p></section>
-      <section className="card">
-        <div className="stats">
-          <div className="stat"><b>{n ? 1 : 0}</b><span>画布数量</span></div>
-          <div className="stat"><b>{n}</b><span>节点数</span></div>
-        </div>
-      </section>
-    </>
-  )
-}

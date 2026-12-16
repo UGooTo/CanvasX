@@ -155,6 +155,7 @@ th { color: var(--muted); font-weight: 500; }
 .api-register-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .api-register-body b { font-size: 14px; }
 .api-register-body small { color: var(--muted); font-size: 12px; }
+.api-register-steps { line-height: 1.75; white-space: normal; word-break: break-word; }
 .api-register-arrow {
   margin-left: auto; flex: 0 0 auto;
   font-size: 13px; font-weight: 600;
@@ -393,3 +394,47 @@ h1.big { font-size: 24px; font-weight: 700; }
 .dev-node .dev-grid { margin-top: 10px; }
 .dev-node .field { margin-bottom: 10px; }
 .dev-node .field:last-child { margin-bottom: 0; }
+
+/* ── 团队画布协作（共享工作台）──────────────────────────────── */
+.team-page { display: flex; flex-direction: column; gap: 14px; }
+.team-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.team-tabs { display: flex; gap: 6px; }
+.team-tab {
+  padding: 8px 16px; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--muted); cursor: pointer; font-size: 13px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.team-tab.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.team-tab .cnt { font-size: 11px; opacity: .8; }
+.team-search { width: 260px; margin-left: auto; }
+.team-stats { display: flex; align-items: center; gap: 16px; font-size: 12px; color: var(--muted); }
+.team-stats b { color: var(--text); font-size: 14px; }
+.team-note {
+  font-size: 12px; color: var(--muted); line-height: 1.7;
+  background: var(--panel-2); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  border-radius: 8px; padding: 10px 12px;
+}
+.team-grid { display: flex; flex-direction: column; gap: 10px; }
+.team-card { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.team-card.open { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.team-card-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; }
+.team-card-head:hover { background: var(--panel-2); }
+.team-ico { width: 22px; text-align: center; color: var(--muted); flex: 0 0 22px; }
+.team-head-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.team-head-txt b { font-size: 14px; }
+.team-head-txt small { color: var(--muted); font-size: 11px; }
+.team-actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.team-body { border-top: 1px solid var(--line); padding: 8px 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+.team-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; }
+.team-row:hover { background: var(--panel-2); }
+.team-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.team-row-main b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-row-main small { font-size: 11px; }
+.team-select { width: 150px; padding: 4px 8px; font-size: 12px; }
+.team-perm { border-top: 1px solid var(--line); padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 2px; }
+.team-perm .checkline { font-size: 12px; align-items: flex-start; }
+.team-perm .checkline b { font-size: 12px; }
+.team-empty { padding: 14px 4px; }
+.team-empty-big { text-align: center; padding: 48px 20px; border: 1px dashed var(--line); border-radius: 14px; }
+.team-empty-ico { font-size: 34px; }
+.team-empty-big h2 { font-size: 16px; margin: 10px 0 6px; }

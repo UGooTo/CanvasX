@@ -606,6 +606,7 @@ async def set_bindings(body: BindingsIn, user: UserCtx = Depends(current_user)):
 # ── 本地素材库：上传 / 删除 ────────────────────────────────
 import base64 as _b64
 import hashlib as _hl
+from pathlib import Path
 
 class AssetIn(BaseModel):
     name: str = "未命名"
@@ -764,32 +765,82 @@ async def import_online_asset(asset_id: str, request: Request,
     return {"ok": True, "count": len(items)}
 
 
-@router.get("/online-assets/{asset_id}/preview")
-async def online_voice_preview(asset_id: str, request: Request, user: UserCtx = Depends(current_user)):
-    """音色试听：按 voiceId 用 Edge TTS 在线合成 mp3（带 24h 磁盘缓存，files/<sha256> 只存一份）。"""
+def _find_voice(asset_id: str) -> dict | None:
+    """按条目 id 或 voiceId 在在线目录里找一条音色。"""
     from ..config import RESOURCE_DIR
     catf = RESOURCE_DIR / "online-catalog.json"
-    cat = json.loads(catf.read_text(encoding="utf-8")) if catf.exists() else {"assets": []}
-    a = next((x for x in cat.get("assets", []) if x.get("id") == asset_id or
-              (x.get("voice") or {}).get("voiceId") == asset_id), None)
-    if not a or a.get("kind") != "voice":
-        raise HTTPException(404, "音色不存在")
+    if not catf.exists():
+        return None
+    try:
+        cat = json.loads(catf.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    a = next((x for x in cat.get("assets", []) if x.get("kind") == "voice" and (
+        x.get("id") == asset_id or (x.get("voice") or {}).get("voiceId") == asset_id)), None)
+    return a
+
+
+async def _voice_sample_file(a: dict) -> Path:
+    """取音色试听样音（方案 A：随包分发的 resources/voice-samples 优先，其次磁盘缓存，最后在线合成）。
+
+    返回 mp3 文件路径；失败抛 502。热路径全部命中随包样音，不联网、不依赖用户机器 TTS。
+    """
+    from ..config import RESOURCE_DIR
     voice_id = (a.get("voice") or {}).get("voiceId", "")
-    text = str(a.get("demoText") or "你好，这是音色演示样本。")
+    if not voice_id:
+        raise HTTPException(400, "音色缺少 voiceId")
+    bundled = RESOURCE_DIR / "voice-samples" / f"{voice_id}.mp3"
+    if bundled.exists() and bundled.stat().st_size > 0:
+        return bundled
+
+    text = str(a.get("demoText") or f"你好，我是{a.get('title', '这个音色')}，这是一段试听。")
     cache_key = _hl.sha256(f"{voice_id}|{text}".encode("utf-8")).hexdigest()
     s = get_settings()
     cache_dir = s.data_dir / "voice-cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
     mp3 = cache_dir / f"{cache_key}.mp3"
+    if mp3.exists() and mp3.stat().st_size > 0:
+        return mp3
+    try:
+        import edge_tts
+        await edge_tts.Communicate(text, voice_id).save(str(mp3))
+    except Exception as exc:
+        mp3.unlink(missing_ok=True)
+        raise HTTPException(502, f"试听合成失败（需联网）：{exc}") from exc
     if not mp3.exists() or mp3.stat().st_size == 0:
-        try:
-            import edge_tts
-            await edge_tts.Communicate(text, voice_id).save(str(mp3))
-        except Exception as exc:
-            if mp3.exists():
-                mp3.unlink(missing_ok=True)
-            raise HTTPException(502, f"试听合成失败（需联网）：{exc}") from exc
+        raise HTTPException(502, "试听合成失败：未取得音频数据")
+    return mp3
+
+
+@router.get("/online-assets/{asset_id}/sample")
+async def online_voice_sample(asset_id: str, user: UserCtx = Depends(current_user)):
+    """音色试听样音（走 Tauri IPC 的 base64 版本）。
+
+    渲染层在桌面壳里没有任何 URL/端口，`<audio src="/api/...">` 必然加载失败，
+    所以试听统一由本端点吐 base64，前端转 Blob URL 播放（拆解规范 5.4.2 方案 A）。
+    """
+    a = _find_voice(asset_id)
+    if not a:
+        raise HTTPException(404, "音色不存在")
+    mp3 = await _voice_sample_file(a)
     data = mp3.read_bytes()
+    sample = a.get("sample") or {}
+    return {
+        "ok": True, "mime": "audio/mpeg", "size": len(data),
+        "base64": _b64.b64encode(data).decode(),
+        "voiceId": (a.get("voice") or {}).get("voiceId", ""),
+        "title": a.get("title", ""),
+        "sha256": sample.get("sha256", ""),
+    }
+
+
+@router.get("/online-assets/{asset_id}/preview")
+async def online_voice_preview(asset_id: str, request: Request, user: UserCtx = Depends(current_user)):
+    """音色试听（直连 HTTP 版本，保留 Range/206 供浏览器调试与画布音频节点使用）。"""
+    a = _find_voice(asset_id)
+    if not a:
+        raise HTTPException(404, "音色不存在")
+    mp3 = await _voice_sample_file(a)
     # FileResponse 原生支持 Range/206（拆解规范 4.2：<audio> 拖动进度与 Safari 依赖）
     from fastapi.responses import FileResponse
     return FileResponse(str(mp3), media_type="audio/mpeg",
@@ -951,6 +1002,22 @@ async def canvas_group_reorder(body: ReorderIn, user: UserCtx = Depends(current_
             g["order"] = order[g["id"]]
     _save_idx(s, idx)
     return {"ok": True}
+
+
+@router.patch("/canvas-groups/{gid}")
+async def canvas_group_rename(gid: str, body: GroupIn, user: UserCtx = Depends(current_user)):
+    """重命名项目组（团队协作页与「创建项目组」共用同一份分组注册表）。"""
+    s = get_settings()
+    idx = _load_idx(s)
+    name = (body.name or "").strip()
+    if not name:
+        raise HTTPException(400, "分组名不能为空")
+    hit = next((g for g in idx.get("groups", []) if g.get("id") == gid), None)
+    if not hit:
+        raise HTTPException(404, "分组不存在")
+    hit["name"] = name
+    _save_idx(s, idx)
+    return {"ok": True, "groups": idx.get("groups", [])}
 
 
 @router.delete("/canvas-groups/{gid}")
@@ -1131,28 +1198,12 @@ async def import_voice_to_canvas(asset_id: str, body: VoiceCanvasIn | None, requ
                                  user: UserCtx = Depends(current_user)):
     """把音色作为 audio-asset 节点素材插入画布：先合成/取缓存 mp3 存本地素材库，再落节点（由前端建节点）。"""
     body = body or VoiceCanvasIn()
-    from ..config import RESOURCE_DIR
-    catf = RESOURCE_DIR / "online-catalog.json"
-    cat = json.loads(catf.read_text(encoding="utf-8")) if catf.exists() else {"assets": []}
-    a = next((x for x in cat.get("assets", []) if x.get("id") == asset_id or
-              (x.get("voice") or {}).get("voiceId") == asset_id), None)
-    if not a or a.get("kind") != "voice":
+    a = _find_voice(asset_id)
+    if not a:
         raise HTTPException(404, "音色不存在")
     voice_id = (a.get("voice") or {}).get("voiceId", "")
-    text = str(a.get("demoText") or "你好，这是音色演示样本。")
-    cache_key = _hl.sha256(f"{voice_id}|{text}".encode("utf-8")).hexdigest()
     s = get_settings()
-    cache_dir = s.data_dir / "voice-cache"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    mp3 = cache_dir / f"{cache_key}.mp3"
-    if not mp3.exists() or mp3.stat().st_size == 0:
-        try:
-            import edge_tts
-            await edge_tts.Communicate(text, voice_id).save(str(mp3))
-        except Exception as exc:
-            if mp3.exists():
-                mp3.unlink(missing_ok=True)
-            raise HTTPException(502, f"试听合成失败（需联网）：{exc}") from exc
+    mp3 = await _voice_sample_file(a)
     raw = mp3.read_bytes()
     if len(raw) > 25 * 1024 * 1024:
         raise HTTPException(413, "音频超过 25MB")

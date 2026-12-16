@@ -33,7 +33,7 @@ SIDECAR_DIR = Path(__file__).resolve().parents[1]
 
 # 应用版本（发版时与 tauri.conf.json / package.json / Cargo.toml 同步）。
 # 插件安装用它做 minAppVersion 校验。
-APP_VERSION = "0.1.25"
+APP_VERSION = "0.1.27"
 
 
 def _default_data_dir() -> Path:

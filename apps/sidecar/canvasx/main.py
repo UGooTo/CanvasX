@@ -14,6 +14,7 @@ from .api.plugins import router as plugins_router
 from .config import get_settings
 from .db import init_db
 from .engine import TaskWorker
+from .secret import load_byok
 
 
 @asynccontextmanager
@@ -21,6 +22,11 @@ async def lifespan(app: FastAPI):
     s = get_settings()
     init_db()
     st = AppState(s)
+    # 启动即恢复本地保存的 BYOK Key（DPAPI 加密），更新/重启后无需重填
+    restored = load_byok(s.data_dir)
+    if restored:
+        st.byok_key = restored
+        st.mode = "byok"
     worker = TaskWorker(st.ctx, s)
     worker.start()
     app.state.state = st

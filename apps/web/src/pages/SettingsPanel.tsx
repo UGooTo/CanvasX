@@ -92,6 +92,16 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
     return { chat: pick('对话'), image: pick('图像'), av: pick('音视频') }
   }, [modelRows])
 
+  const clearKey = async () => {
+    setBusy(true); setMsg('')
+    try {
+      await api.post('/settings/api', { api_key: '' })
+      setKey(''); setMsg('已清除 API Key')
+      await load(); onChanged()
+    } catch (e) { setMsg(String((e as Error).message || e)) }
+    finally { setBusy(false) }
+  }
+
   const unlock = async () => {
     try {
       await api.post('/settings/unlock', { code })
@@ -173,8 +183,11 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
             <label className="label">API Key（必填，否则无法拉取模型与生图）</label>
             <div className="row tight">
               <input className="input" type="password" value={key} onChange={e => setKey(e.target.value)}
-                placeholder={st?.has_key ? `已配置 ${st.key_hint}（重启后需重新填写）` : '粘贴你的中转站 Key'} style={{ flex: 1 }} />
+                placeholder={st?.has_key ? `已配置 ${st.key_hint}（已安全保存在本机，更新后无需重填）` : '粘贴你的中转站 Key'} style={{ flex: 1 }} />
               <button className="btn btn-primary" disabled={busy} onClick={() => void saveKey()}>验证并保存</button>
+              {st?.has_key && (
+                <button className="btn" disabled={busy} onClick={() => void clearKey()}>清除</button>
+              )}
             </div>
           </div>
           {msg && <div className="note">{msg}</div>}

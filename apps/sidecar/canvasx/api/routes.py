@@ -18,6 +18,7 @@ from ..auth import session as login_session
 from ..billing import gen_hash, get_wallet, grant_credits, ledger, usage, verify
 from ..config import Settings, get_settings
 from ..db import fetchall, fetchone, new_id, now
+from ..secret import delete_byok, save_byok
 from ..domain import PLATFORMS, PLATFORM_PRESETS, PROMPT_TEMPLATES
 from ..engine import BatchStatus, TaskStatus, TaskWorker, create_batch, transition
 from ..gateway import Capability, GatewayContext, GatewayRequest, UnifiedGateway, record_usage
@@ -247,7 +248,8 @@ async def set_credential(body: ByokIn, request: Request, user: UserCtx = Depends
     if st.mode == "byok":
         if not body.key.strip():
             raise HTTPException(400, "key 不能为空")
-        st.byok_key = body.key.strip()   # 仅内存；生产写入系统钥匙串
+        st.byok_key = body.key.strip()
+        save_byok(st.s.data_dir, st.byok_key)
         with db() as c:
             c.execute(
                 "INSERT INTO api_credentials(id,user_sub,provider_id,keyring_ref,created_at) "
@@ -257,7 +259,8 @@ async def set_credential(body: ByokIn, request: Request, user: UserCtx = Depends
             )
     else:
         st.byok_key = ""
-    return {"mode": st.mode, "stored": "内存/系统钥匙串（不落盘明文）"}
+        delete_byok(st.s.data_dir)
+    return {"mode": st.mode, "stored": "内存 + 本机 DPAPI 加密（跨更新保留，不落盘明文）"}
 
 
 @router.get("/settings/unlock-hash")
@@ -586,8 +589,13 @@ async def set_api(body: ApiIn, request: Request, user: UserCtx = Depends(current
             raise HTTPException(400, "地址必须以 http(s):// 开头")
         st.base_url = body.base_url.rstrip("/")
     if body.api_key is not None:
-        st.byok_key = body.api_key.strip()
-        st.mode = "byok" if st.byok_key else st.mode
+        key = body.api_key.strip()
+        st.byok_key = key
+        st.mode = "byok" if key else st.mode
+        if key:
+            save_byok(s.data_dir, key)
+        else:
+            delete_byok(s.data_dir)
     ok, detail, models = await _probe(st)
     return {"ok": ok, "detail": detail, "model_count": len(models),
             "base_url": st.base_url, "has_key": bool(st.byok_key), "key_hint": _hint(st.byok_key)}

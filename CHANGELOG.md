@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.32 (2026-12-22) — API Key 本地加密持久化（更新/重启后免重填）
+
+- 新增 `apps/sidecar/canvasx/secret.py`：Windows 用 DPAPI（`CryptProtectData`）加密保存 BYOK Key 到 `%APPDATA%\CanvasX\byok.dat`；明文只在进程内存，不落盘、不写日志。
+- `main.py` 启动时 `load_byok` 自动恢复 Key（`st.byok_key` + `mode=byok`），因此**更新/重启后无需再填**，除非用户主动删除。
+- `/settings/api`：保存时 `save_byok`，`api_key=""` 时 `delete_byok`；`/settings/credential` 同步持久化/清除；`stored` 文案改为「内存 + 本机 DPAPI 加密」。
+- 前端：占位符改为「已配置 …（已安全保存在本机，更新后无需重填）」；`has_key` 时显示「清除」按钮，点击即删本机 Key。
+- 验证：DPAPI 存取删单测通过（roundtrip/delete）；`py_compile` 通过。
+- 发布：`release/CanvasX_0.1.32_x64-setup.exe`（38.07 MiB，SHA256 `89713d23c3a2ef99d8ef73cba3a952a2720cfff466d5c78955a23403734e7c1a`）+ `.sig` + `latest.json`。
+
+## 0.1.31 (2026-12-22) — 修复模型拉取为空 + 检查更新交互
+
+- 修复 `gateway/registry.list_models` 因异常编辑丢失条目构造导致 `/models` 恒返回空（前端“暂无模型”根因）；端到端验证分类对话/图像/音视频正确。
+- 检查更新改用 `@tauri-apps/plugin-dialog` 系统对话框（替代会被 WebView2 吞掉的 `window.confirm`）；`update.ts` 返回结构化结果，成功/失败明确提示，失败时显示「前往下载页面手动更新」按钮。
+- 发布：`CanvasX_0.1.31_x64-setup.exe`。
+
 ## 0.1.30 (2026-12-22) — 模型分类真正修复（按官方定价目录精确归类）
 
 - 根因（0.1.29 截图仍错）：① 前端三个下拉共用「前 200 个全部模型」列表，未按分类过滤，deepseek 等才出现在音视频下拉；② 后端未采用官方定价目录的 `model_type` 作为分类源。

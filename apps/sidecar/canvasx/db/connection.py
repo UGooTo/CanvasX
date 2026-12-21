@@ -52,6 +52,10 @@ def init_db() -> None:
     schema = (SIDECAR_DIR / "canvasx" / "db" / "schema.sql").read_text(encoding="utf-8")
     with db() as c:
         c.executescript(schema)
+        # 增量迁移：已有库的 model_catalog 补 category 列（老版本建表时不带该列）
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(model_catalog)").fetchall()}
+        if "category" not in cols:
+            c.execute("ALTER TABLE model_catalog ADD COLUMN category TEXT NOT NULL DEFAULT ''")
     _seed()
 
 

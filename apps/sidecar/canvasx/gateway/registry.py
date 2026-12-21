@@ -34,7 +34,34 @@ _AUDIO_EP_HINT = ("speech", "Speech", "tts", "TTS", "Suno", "sound", "Sound", "m
 _EMBED_EP = {"Embedding", "rerank", "Image recognition"}
 
 
-def capability_from_endpoints(model_type: str, endpoints: list[str]) -> Capability:
+def capability_from_endpoints(model_type: str, endpoints: list[str], category: str = "") -> Capability:
+    """根据category、model_type和endpoints确定模型能力分类。
+    
+    优先使用category字段，与 https://api.ugooto-ai.com/pricing?category=... 保持一致：
+    - "图像" → IMAGE_SYNC
+    - "对话" → CHAT
+    - "音视频" → VIDEO_ASYNC 或 AUDIO（根据端点类型细分）
+    
+    向后兼容：如果category为空，则使用原来的model_type和endpoints逻辑。
+    """
+    # 优先使用category字段进行分类
+    if category:
+        category_lower = category.lower()
+        if "图像" in category or "图生" in category or "文生图" in category:
+            return Capability.IMAGE_SYNC
+        elif "对话" in category or "聊天" in category or "文本" in category:
+            return Capability.CHAT
+        elif "音视频" in category or "语音" in category or "视频" in category:
+            # 根据端点进一步细分音视频类型
+            eps = set(endpoints or [])
+            if any(any(h in e for h in _VIDEO_EP_HINT) for e in eps):
+                return Capability.VIDEO_ASYNC
+            if any(any(h in e for h in _AUDIO_EP_HINT) for e in eps):
+                return Capability.AUDIO
+            # 如果没有匹配的端点类型，默认为VIDEO_ASYNC
+            return Capability.VIDEO_ASYNC
+    
+    # 向后兼容：使用原来的逻辑
     eps = set(endpoints or [])
     if eps & _IMAGE_SYNC_EP or (model_type == "图像" and not eps & _IMAGE_ASYNC_EP):
         return Capability.IMAGE_SYNC
@@ -287,32 +314,43 @@ class UnifiedGateway:
             specs = []
             for m in raw:
                 eps = tuple(m.get("supported_endpoint_types") or [])
-                cap = capability_from_endpoints(m.get("model_type", ""), list(eps))
-                spec = ModelSpec(m.get("id", ""), m.get("model_type", ""), eps, cap,
-                                 m.get("description", ""))
+                cap = capability_from_endpoints(
+                    m.get("model_type", ""), 
+                    list(eps),
+                    m.get("category", "")  # 添加category参数
+                )
+                spec = ModelSpec(
+                    model_id=m.get("id", ""), 
+                    model_type=m.get("model_type", ""),
+                    category=m.get("category", ""),  # 保存category字段
+                    endpoint_types=eps, 
+                    capability=cap,
+                    description=m.get("description", "")
+                )
                 specs.append(spec)
             t = now()
             with db() as c:
                 for sp in specs:
                     c.execute(
                         "INSERT INTO model_catalog"
-                        "(provider_id,model_id,model_type,capability,endpoint_types,description,cached_at) "
-                        "VALUES(?,?,?,?,?,?,?) ON CONFLICT(provider_id,model_id) DO UPDATE SET "
-                        "model_type=excluded.model_type,capability=excluded.capability,"
+                        "(provider_id,model_id,model_type,category,capability,endpoint_types,description,cached_at) "
+                        "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(provider_id,model_id) DO UPDATE SET "
+                        "model_type=excluded.model_type,category=excluded.category,capability=excluded.capability,"
                         "endpoint_types=excluded.endpoint_types,description=excluded.description,"
                         "cached_at=excluded.cached_at",
-                        ("platform", sp.model_id, sp.model_type, sp.capability.value,
+                        ("platform", sp.model_id, sp.model_type, sp.category, sp.capability.value,
                          json.dumps(list(sp.endpoint_types), ensure_ascii=False), sp.description, t),
                     )
             return [
-                dict(model_id=sp.model_id, model_type=sp.model_type, capability=sp.capability.value,
-                     endpoints=list(sp.endpoint_types), description=sp.description)
+                dict(model_id=sp.model_id, model_type=sp.model_type, category=sp.category,
+                     capability=sp.capability.value, endpoints=list(sp.endpoint_types), 
+                     description=sp.description)
                 for sp in specs
             ]
         rows = fetchall(
-            "SELECT model_id,model_type,capability,endpoint_types,description FROM model_catalog"
+            "SELECT model_id,model_type,category,capability,endpoint_types,description FROM model_catalog"
         )
-        return [dict(model_id=r["model_id"], model_type=r["model_type"],
+        return [dict(model_id=r["model_id"], model_type=r["model_type"], category=r["category"],
                      capability=r["capability"],
                      endpoints=json.loads(r["endpoint_types"] or "[]"),
                      description=r["description"]) for r in rows]
@@ -324,7 +362,7 @@ class UnifiedGateway:
             return ModelSpec(model_id, capability=Capability.CHAT)
         import json
         return ModelSpec(
-            model_id=r["model_id"], model_type=r["model_type"],
+            model_id=r["model_id"], model_type=r["model_type"], category=r["category"],
             endpoint_types=tuple(json.loads(r["endpoint_types"] or "[]")),
             capability=Capability(r["capability"]), description=r["description"],
         )

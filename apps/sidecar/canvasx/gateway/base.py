@@ -27,6 +27,7 @@ class Capability(str, Enum):
 class ModelSpec:
     model_id: str
     model_type: str = ""
+    category: str = ""  # 新增：模型分类，如"图像"、"对话"、"音视频"
     endpoint_types: tuple[str, ...] = ()
     capability: Capability = Capability.UNKNOWN
     description: str = ""

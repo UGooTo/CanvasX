@@ -149,7 +149,7 @@ async def update_profile(body: ProfileIn, user: UserCtx = Depends(current_user))
 
 # ── 模型目录 / 领域资源 ─────────────────────────────────────
 @router.get("/models")
-async def models(request: Request, refresh: bool = True, capability: str = "",
+async def models(request: Request, refresh: bool = True, capability: str = "", category: str = "",
                  user: UserCtx = Depends(current_user)):
     st = state(request)
     if not st.ctx().api_key:
@@ -163,8 +163,12 @@ async def models(request: Request, refresh: bool = True, capability: str = "",
         raise HTTPException(502, f"拉取模型目录失败: {exc}") from exc
     if capability:
         rows = [r for r in rows if r["capability"] == capability]
+    if category:
+        # 根据category字段过滤模型
+        rows = [r for r in rows if r.get("category") == category]
     from collections import Counter
     return {"total": len(rows), "capabilities": dict(Counter(r["capability"] for r in rows)),
+            "categories": dict(Counter(r.get("category", "未分类") for r in rows)),
             "models": rows}
 
 
@@ -529,8 +533,13 @@ def _hint(k: str) -> str:
 def _bindings() -> dict[str, str]:
     rows = fetchall("SELECT key,value FROM settings WHERE key LIKE 'model.%'")
     got = {r["key"][6:]: r["value"] for r in rows}
+    # 兼容处理：将video字段合并到vision字段（音视频模型）
+    video_value = got.get("video", "")
+    vision_value = got.get("vision", "")
+    # 优先使用video值（历史数据），如果vision也有值则使用vision
+    final_vision = vision_value if vision_value else video_value
     return {"image": got.get("image", ""), "chat": got.get("chat", ""),
-            "video": got.get("video", ""), "vision": got.get("vision", "")}
+            "vision": final_vision}
 
 
 async def _probe(st: AppState) -> tuple[bool, str, list[str]]:
@@ -587,7 +596,6 @@ async def set_api(body: ApiIn, request: Request, user: UserCtx = Depends(current
 class BindingsIn(BaseModel):
     image: str = ""
     chat: str = ""
-    video: str = ""
     vision: str = ""
 
 
@@ -595,11 +603,14 @@ class BindingsIn(BaseModel):
 async def set_bindings(body: BindingsIn, user: UserCtx = Depends(current_user)):
     t = now()
     with db() as c:
-        for k, v in (("image", body.image), ("chat", body.chat), ("video", body.video), ("vision", body.vision)):
+        # 保存新的绑定字段
+        for k, v in (("image", body.image), ("chat", body.chat), ("vision", body.vision)):
             if v:
                 c.execute("INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) "
                           "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
                           (f"model.{k}", v, t))
+        # 清理旧的video字段（如果存在）
+        c.execute("DELETE FROM settings WHERE key='model.video'")
     return {"bindings": _bindings()}
 
 

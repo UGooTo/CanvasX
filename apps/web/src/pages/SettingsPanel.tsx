@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, shell } from '../api/client'
+import { checkForUpdate } from '../update'
 import type { Lang, Theme } from '../ui/prefs'
 import type { ApiSetting, AppConfig, Me } from '../types'
 
@@ -42,7 +43,7 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
   const [askCode, setAskCode] = useState(false)
   const [code, setCode] = useState('')
   const [localUnlocked, setLocalUnlocked] = useState(false)
-  const [bind, setBind] = useState({ image: '', chat: '', video: '', vision: '' })
+  const [bind, setBind] = useState({ image: '', chat: '', vision: '' })
 
   const load = useCallback(async () => {
     try {
@@ -72,8 +73,10 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
 
   const pullModels = async () => {
     try {
-      const r = await api.get<{ models: { model_id: string }[] }>('/models?capability=image_sync')
-      setModels(Array.from(new Set(r.models.map(m => m.model_id))).slice(0, 200))
+      const r = await api.get<{ models: { model_id: string; category?: string }[] }>('/models')
+      // 获取所有模型，前端按分类显示
+      const allModels = Array.from(new Set(r.models.map(m => m.model_id))).slice(0, 200)
+      setModels(allModels)
     } catch (e) { setMsg(String((e as Error).message || e)) }
   }
 
@@ -99,7 +102,12 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
 
   const saveBindings = async () => {
     try {
-      await api.post('/settings/models', bind)
+      // 只发送新的绑定结构，不包含video字段
+      await api.post('/settings/models', {
+        image: bind.image,
+        chat: bind.chat,
+        vision: bind.vision
+      })
       setMsg('模型绑定已保存')
     } catch (e) { setMsg(String((e as Error).message || e)) }
   }
@@ -165,9 +173,11 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
             <span className="tag">{models.length ? `${models.length} 个可用` : '拉取后按类别绑定'}</span>
             <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => void pullModels()} disabled={!st?.has_key}>拉取模型</button>
           </h2>
-          {(['image', 'chat', 'vision', 'video'] as const).map(k => (
+          {(['chat', 'image', 'vision'] as const).map(k => (
             <div className="field" key={k}>
-              <label className="label">{k === 'image' ? '生图模型' : k === 'chat' ? '聊天模型' : k === 'vision' ? '视觉模型（附件看图分析）' : '视频模型'}</label>
+              <label className="label">
+                {k === 'chat' ? '对话模型' : k === 'image' ? '图像模型' : '音视频模型'}
+              </label>
               <select className="select" value={bind[k]} onChange={e => setBind(b => ({ ...b, [k]: e.target.value }))}>
                 <option value="">{models.length ? '未选择' : '暂无模型，先拉取'}</option>
                 {models.map(m => <option key={m} value={m}>{m}</option>)}
@@ -211,6 +221,13 @@ function MoreTab({ lang, theme, onLang, onTheme }: {
 }) {
   const [snap, setSnap] = useState(() => localStorage.getItem('canvasx.snap') !== '0')
   const [autosave, setAutosave] = useState(() => localStorage.getItem('canvasx.autosave') !== '0')
+  const [updBusy, setUpdBusy] = useState(false)
+  const [updMsg, setUpdMsg] = useState('')
+  const doCheckUpdate = async () => {
+    setUpdBusy(true); setUpdMsg('')
+    try { setUpdMsg(await checkForUpdate({ manual: true })) }
+    finally { setUpdBusy(false) }
+  }
   return (
     <div className="settings-grid">
       <aside className="settings-side">
@@ -250,6 +267,16 @@ function MoreTab({ lang, theme, onLang, onTheme }: {
             <button className="btn" onClick={() => void shell.open('https://github.com/UGooTo/CanvasX')}>打开 GitHub</button>
             <button className="btn" onClick={() => void shell.open('https://github.com/UGooTo/CanvasX/tree/main/docs')}>阅读文档</button>
           </div>
+        </section>
+        <section className="card">
+          <h2>版本更新</h2>
+          <div className="row tight">
+            <button className="btn" disabled={updBusy} onClick={() => void doCheckUpdate()}>
+              {updBusy ? '检查中…' : '检查更新'}
+            </button>
+          </div>
+          {updMsg && <p className="muted small" style={{ marginTop: 8 }}>{updMsg}</p>}
+          <p className="muted small" style={{ marginTop: 8 }}>更新源为 GitHub Release；安装只替换程序文件，本地资源与 API Key 保留。</p>
         </section>
       </div>
     </div>

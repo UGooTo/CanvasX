@@ -482,6 +482,8 @@ pub fn run() {
 
     let res = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             cx_boot, cx_call, cx_chat_stream, cx_chat_stop, cx_opened, cx_export_file, cx_read_file, open_external
         ])

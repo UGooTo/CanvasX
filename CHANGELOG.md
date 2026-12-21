@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.29 (2026-12-22) — GitHub Release 自动更新 + 模型分类修复（三类/顺序/按 category）
+
+- **自动更新（Tauri 2 官方 updater，GitHub Release 驱动）**：
+  - 插件：`tauri-plugin-updater 2.14.1` + `tauri-plugin-process 2.4.0`；`Cargo.toml`/`lib.rs` 注册；capabilities 加 `updater:default`、`process:allow-restart`。
+  - 配置：`bundle.createUpdaterArtifacts: true`；`plugins.updater.pubkey`（minisign 公钥）+ `endpoints: ["https://github.com/UGooTo/CanvasX/releases/latest/download/latest.json"]`。
+  - 签名密钥：私钥在本机 `C:\Users\jayib\.tauri\canvasx.key`（无密码；构建时 `TAURI_SIGNING_PRIVATE_KEY` 传入），公钥已写入配置；**丢失私钥将无法再发更新**。
+  - 前端：`apps/web/src/update.ts` —— 启动 4s 后静默 `check()`，有新版本弹确认 → `downloadAndInstall()` → `relaunch()`；设置 → 更多设置新增「版本更新 · 检查更新」手动按钮。更新只替换程序目录，`%APPDATA%\CanvasX`（数据库/API Key 绑定/voice-cache）与本地资源全部保留。
+  - 发布脚本：`scripts/make-latest-json.mjs <version>` 读取 `CanvasX_<v>_x64-setup.exe.sig` 生成 `release/latest.json`（windows-x86_64 → signature + GitHub Release 下载 URL）。
+  - 实测：构建产出 `CanvasX_0.1.29_x64-setup.exe.sig`；`latest.json` 签名与 `.sig` 一致；桌面 exe 内嵌公钥与 `latest.json` 端点；前端产物含更新文案。
+- **模型分类修复**：
+  - 前端（`SettingsPanel.tsx`）：四类 → 三类，顺序 **对话模型 → 图像模型 → 音视频模型**；移除「视频模型」；`prefs.ts` 文案同步（生图→图像 / 聊天→对话 / 视频→音视频）。
+  - 后端（`gateway/registry.py`）：`capability_from_endpoints(model_type, endpoints, category)` 新增 `category` 参数并**优先按 category 分类**（`图像`→image_sync、`对话`→chat、`音视频`→按端点细分 video_async/audio；category 为空回退旧逻辑）；`ModelSpec` 增加 `category`；`model_catalog` 增 `category` 列；`/models` 支持 `category=` 过滤并返回 `categories`；`BindingsIn` 去掉 `video`，`_bindings()` 将旧 `model.video` 并入 `vision`，保存时清理 `model.video`。
+  - 迁移（`db/connection.py`）：`init_db()` 用 `PRAGMA table_info` 检查，缺列则 `ALTER TABLE model_catalog ADD COLUMN category`（旧库实测通过）。
+  - 校验：分类单测 5/5（category 图像/对话/音视频+video/speech、空 category 回退）；旧库启动迁移后 `category` 列存在、服务正常。
+- 发布：`release/CanvasX_0.1.29_x64-setup.exe`（37.98 MiB），38,822,560 B，SHA256 `42645dd3ae98dad66536616b99ecbb802d53fe62ea93a926625d0ea4ac33abca`；同目录 `CanvasX_0.1.29_x64-setup.exe.sig`、`latest.json`。
+- **启用自动更新需在 GitHub 建 Release `v0.1.29`**，上传 `CanvasX_0.1.29_x64-setup.exe` 与 `latest.json`（`latest.json` 里的下载 URL 指向该 Release）。当前用户装的 0.1.28 无 updater，需手动装一次 0.1.29，之后自动更新生效。
+
 ## 0.1.28 (2026-12-16) — 音色库扩到 79 条（中文全量按需拉取）+ 菜单/文案微调
 
 - **音色库方案 B（按需拉取 + 本地缓存，所有中文音色）**：保留原有 15 条离线 Edge 音色不动，新增导入脚本 `scripts/import-libtv-voices.mjs`，从 DX OS 角色素材目录导入 **64 条中文音色**（`中文(普通话)` 58 + `中文(粤语)` 6，含沉稳高管、病娇弟弟、机械战甲、御姐音色、温柔学姐等），写入 `resources/online-catalog.json`（合计 4424 条，voice 79 条，元数据仅 +约 120KB）。

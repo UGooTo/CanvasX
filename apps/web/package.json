@@ -1,7 +1,7 @@
 {
   "name": "canvasx-web",
   "private": true,
-  "version": "0.1.28",
+  "version": "0.1.29",
   "type": "module",
   "scripts": {
     "sync:manual": "node ../../scripts/sync-manual.mjs",
@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "@xyflow/react": "^12.12.1",
     "html-to-image": "^1.11.13",
     "react": "^19.0.0",

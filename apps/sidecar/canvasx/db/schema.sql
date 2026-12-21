@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS model_catalog (
   provider_id     TEXT NOT NULL,
   model_id        TEXT NOT NULL,
   model_type      TEXT NOT NULL DEFAULT '',
+  category        TEXT NOT NULL DEFAULT '',  -- 新增：模型分类，如"图像"、"对话"、"音视频"
   capability      TEXT NOT NULL DEFAULT 'chat',
   endpoint_types  TEXT NOT NULL DEFAULT '[]',
   description     TEXT NOT NULL DEFAULT '',

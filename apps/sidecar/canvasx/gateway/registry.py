@@ -356,8 +356,12 @@ class UnifiedGateway:
                 mt = m.get("model_type", "")
                 # 分类以官网 pricing 目录的 model_type 为准（对话/图像/音视频），缺失再回退接口字段
                 cat = pmap.get(m.get("id", ""), "") or m.get("category", "") or mt
-
-
+                cap = capability_from_endpoints(mt, list(eps), cat)
+                specs.append(ModelSpec(
+                    model_id=m.get("id", ""), model_type=mt, category=cat,
+                    endpoint_types=eps, capability=cap,
+                    description=m.get("description", ""),
+                ))
             t = now()
             with db() as c:
                 for sp in specs:

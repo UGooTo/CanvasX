@@ -243,10 +243,14 @@ function MoreTab({ lang, theme, onLang, onTheme }: {
   const [autosave, setAutosave] = useState(() => localStorage.getItem('canvasx.autosave') !== '0')
   const [updBusy, setUpdBusy] = useState(false)
   const [updMsg, setUpdMsg] = useState('')
+  const [updUrl, setUpdUrl] = useState('')
   const doCheckUpdate = async () => {
-    setUpdBusy(true); setUpdMsg('')
-    try { setUpdMsg(await checkForUpdate({ manual: true })) }
-    finally { setUpdBusy(false) }
+    setUpdBusy(true); setUpdMsg(''); setUpdUrl('')
+    try {
+      const r = await checkForUpdate()
+      setUpdMsg(r.message)
+      if (r.status === 'error') setUpdUrl(r.downloadUrl)
+    } finally { setUpdBusy(false) }
   }
   return (
     <div className="settings-grid">
@@ -296,7 +300,12 @@ function MoreTab({ lang, theme, onLang, onTheme }: {
             </button>
           </div>
           {updMsg && <p className="muted small" style={{ marginTop: 8 }}>{updMsg}</p>}
-          <p className="muted small" style={{ marginTop: 8 }}>更新源为 GitHub Release；安装只替换程序文件，本地资源与 API Key 保留。</p>
+          {updUrl && (
+            <button className="btn" style={{ marginTop: 8 }} onClick={() => void shell.open(updUrl)}>
+              前往下载页面手动更新 ↗
+            </button>
+          )}
+          <p className="muted small" style={{ marginTop: 8 }}>更新源为 GitHub Release；安装只替换程序文件，本地资源与 API Key 保留。无法联网时请点上方按钮手动下载。</p>
         </section>
       </div>
     </div>

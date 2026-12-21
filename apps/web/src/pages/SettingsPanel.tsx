@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, shell } from '../api/client'
 import { checkForUpdate } from '../update'
 import type { Lang, Theme } from '../ui/prefs'
@@ -39,7 +39,8 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
   const [key, setKey] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
-  const [models, setModels] = useState<string[]>([])
+  // 模型目录（带官方定价目录的真实分类：对话 / 图像 / 音视频）
+  const [modelRows, setModelRows] = useState<{ id: string; category: string }[]>([])
   const [askCode, setAskCode] = useState(false)
   const [code, setCode] = useState('')
   const [localUnlocked, setLocalUnlocked] = useState(false)
@@ -49,7 +50,6 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
     try {
       const s = await api.get<ApiSetting>('/settings/api')
       setSt(s); setBase(s.base_url); setBind(s.bindings)
-      if (s.has_key) setModels(m => m.length ? m : [])
     } catch (e) { setMsg(String((e as Error).message || e)) }
   }, [])
   useEffect(() => { void load() }, [load])
@@ -73,12 +73,24 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
 
   const pullModels = async () => {
     try {
-      const r = await api.get<{ models: { model_id: string; category?: string }[] }>('/models')
-      // 获取所有模型，前端按分类显示
-      const allModels = Array.from(new Set(r.models.map(m => m.model_id))).slice(0, 200)
-      setModels(allModels)
+      const r = await api.get<{ models: { model_id: string; category?: string; model_type?: string }[] }>('/models')
+      const seen = new Set<string>()
+      const rows: { id: string; category: string }[] = []
+      for (const m of r.models || []) {
+        const id = String(m.model_id || '').trim()
+        if (!id || seen.has(id)) continue
+        seen.add(id)
+        rows.push({ id, category: String(m.category || m.model_type || '').trim() })
+      }
+      setModelRows(rows)
     } catch (e) { setMsg(String((e as Error).message || e)) }
   }
+
+  // 按真实分类归组；每类独立下拉，互不混入
+  const groups = useMemo(() => {
+    const pick = (cat: string) => modelRows.filter(m => m.category === cat).map(m => m.id)
+    return { chat: pick('对话'), image: pick('图像'), av: pick('音视频') }
+  }, [modelRows])
 
   const unlock = async () => {
     try {
@@ -170,20 +182,28 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
 
         <section className="card">
           <h2>模型列表
-            <span className="tag">{models.length ? `${models.length} 个可用` : '拉取后按类别绑定'}</span>
+            <span className="tag">{modelRows.length
+              ? `对话 ${groups.chat.length} · 图像 ${groups.image.length} · 音视频 ${groups.av.length}`
+              : '拉取后按类别绑定'}</span>
             <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => void pullModels()} disabled={!st?.has_key}>拉取模型</button>
           </h2>
-          {(['chat', 'image', 'vision'] as const).map(k => (
-            <div className="field" key={k}>
-              <label className="label">
-                {k === 'chat' ? '对话模型' : k === 'image' ? '图像模型' : '音视频模型'}
-              </label>
-              <select className="select" value={bind[k]} onChange={e => setBind(b => ({ ...b, [k]: e.target.value }))}>
-                <option value="">{models.length ? '未选择' : '暂无模型，先拉取'}</option>
-                {models.map(m => <option key={m} value={m}>{m}</option>)}
-              </select>
-            </div>
-          ))}
+          {(['chat', 'image', 'vision'] as const).map(k => {
+            const list = k === 'chat' ? groups.chat : k === 'image' ? groups.image : groups.av
+            const cur = bind[k]
+            const label = k === 'chat' ? '对话模型' : k === 'image' ? '图像模型' : '音视频模型'
+            return (
+              <div className="field" key={k}>
+                <label className="label">
+                  {label} <span className="muted small">{list.length ? `（${list.length} 个）` : ''}</span>
+                </label>
+                <select className="select" value={cur} onChange={e => setBind(b => ({ ...b, [k]: e.target.value }))}>
+                  <option value="">{list.length ? '未选择' : (modelRows.length ? '该类别暂无模型' : '暂无模型，先拉取')}</option>
+                  {cur && !list.includes(cur) && <option value={cur}>{cur}（当前绑定）</option>}
+                  {list.map(m => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </div>
+            )
+          })}
           <button className="btn btn-primary" onClick={() => void saveBindings()}>保存模型绑定</button>
         </section>
 

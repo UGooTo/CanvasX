@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.30 (2026-12-22) — 模型分类真正修复（按官方定价目录精确归类）
+
+- 根因（0.1.29 截图仍错）：① 前端三个下拉共用「前 200 个全部模型」列表，未按分类过滤，deepseek 等才出现在音视频下拉；② 后端未采用官方定价目录的 `model_type` 作为分类源。
+- 后端（`gateway/registry.py`）：`list_models` 拉取 `/api/pricing_new`，按 `model_name → model_type` 映射得到权威分类（**对话 146 / 图像 48 / 音视频 73**，与官网 ?category= 完全一致），带 10 分钟进程缓存；分类缺失时回退 `/v1/models` 字段；`capability_from_endpoints(..., category)` 据此判定能力。
+- 前端（`SettingsPanel.tsx`）：按 `category` 分组为三个独立下拉，各只显示本类模型；移除 200 条截断；标题显示「对话 146 · 图像 48 · 音视频 73」；已绑定但不在本类时保留「（当前绑定）」选项。
+- 验证：直接调用 `_pricing_category_map` 实测 274 条 / 146-48-73；`deepseek-v4.1-flash-1214→对话(chat)`、`doubao-seedream-3-0-t2i-250415→图像(image_sync)`、`gpt-image-2.6-flare→图像`、`kling-video→音视频(video_async)`；并对 274 条做 tags/端点交叉核查，仅 6 条边界项（模板/音色/音效/上传），均属对应类。
+- 发布：`release/CanvasX_0.1.30_x64-setup.exe`（37.98 MiB，39,826,792 B，SHA256 `75018bbd13db884333ab436e80e10a816d49325340cec4d9a73988d6ecf72c1e`）+ `.sig` + `latest.json`。
+- 更新失败说明：「Could not fetch a valid release JSON from the remote」= GitHub 尚无 Release（`releases/latest/download/latest.json` 实测 404）；需发布 `v0.1.30` 并上传 exe + latest.json。
+
 ## 0.1.29 (2026-12-22) — GitHub Release 自动更新 + 模型分类修复（三类/顺序/按 category）
 
 - **自动更新（Tauri 2 官方 updater，GitHub Release 驱动）**：

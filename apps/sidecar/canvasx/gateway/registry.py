@@ -299,6 +299,44 @@ def select_adapter(spec: ModelSpec) -> ModelAdapter | None:
     return next((a for a in ADAPTERS if a.supports(spec)), None)
 
 
+_PRICING_CACHE: dict[str, object] = {"base": "", "at": 0.0, "map": {}}
+_PRICING_TTL = 600.0
+
+
+def _pricing_root(models_url: str) -> str:
+    base = models_url.rsplit("/models", 1)[0]
+    return base[:-3] if base.endswith("/v1") else base
+
+
+async def _pricing_category_map(ctx: GatewayContext) -> dict[str, str]:
+    """从官网定价目录 /api/pricing_new 取 model_name -> model_type（对话/图像/音视频…）。
+
+    该字段是官方页面 ?category= 的同一数据源：对话 146 / 图像 48 / 音视频 73。
+    带 10 分钟进程内缓存；拉取失败返回空表，由调用方回退到 /v1/models 的字段。
+    """
+    import time
+    try:
+        root = _pricing_root(ctx.url("models"))
+    except Exception:
+        return {}
+    cache = _PRICING_CACHE
+    if cache.get("base") == root and cache.get("map") and time.time() - float(cache.get("at") or 0) < _PRICING_TTL:
+        return cache["map"]  # type: ignore[return-value]
+    try:
+        async with ctx.client() as client:
+            r = await client.get(f"{root}/api/pricing_new")
+            r.raise_for_status()
+            rows = r.json().get("data") or []
+        got = {
+            str(m.get("model_name") or ""): str(m.get("model_type") or "").strip()
+            for m in rows if m.get("model_name")
+        }
+        cache.update(base=root, at=time.time(), map=got)
+        return got
+    except Exception:
+        return cache["map"] if cache.get("base") == root else {}  # type: ignore[return-value]
+
+
 class UnifiedGateway:
     """业务唯一的模型入口。"""
 
@@ -311,23 +349,15 @@ class UnifiedGateway:
                 r = await client.get(ctx.url("models"))
                 r.raise_for_status()
                 raw = r.json().get("data") or []
+            pmap = await _pricing_category_map(ctx)
             specs = []
             for m in raw:
                 eps = tuple(m.get("supported_endpoint_types") or [])
-                cap = capability_from_endpoints(
-                    m.get("model_type", ""), 
-                    list(eps),
-                    m.get("category", "")  # 添加category参数
-                )
-                spec = ModelSpec(
-                    model_id=m.get("id", ""), 
-                    model_type=m.get("model_type", ""),
-                    category=m.get("category", ""),  # 保存category字段
-                    endpoint_types=eps, 
-                    capability=cap,
-                    description=m.get("description", "")
-                )
-                specs.append(spec)
+                mt = m.get("model_type", "")
+                # 分类以官网 pricing 目录的 model_type 为准（对话/图像/音视频），缺失再回退接口字段
+                cat = pmap.get(m.get("id", ""), "") or m.get("category", "") or mt
+
+
             t = now()
             with db() as c:
                 for sp in specs:

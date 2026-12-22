@@ -1,15 +1,15 @@
 [![官方网站](https://img.shields.io/badge/官方网站-ugooto.cn-blue?style=flat-square)](https://www.ugooto.cn/)
 [![AI 模型](https://img.shields.io/badge/AI%20Models-300%2B-orange?style=flat-square)](https://api.ugooto-ai.com)
-[![发布](https://img.shields.io/github/v/release/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/releases)
-[![最后提交](https://img.shields.io/github/last-commit/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/commits/main)
-[![问题](https://img.shields.io/github/issues/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/issues)
+[![发布](https://img.shields.io/github/v/release/UGooTo/CanvasX?style=flat-square)](https://github.com/UGooTo/CanvasX/releases)
+[![最后提交](https://img.shields.io/github/last-commit/UGooTo/CanvasX?style=flat-square)](https://github.com/UGooTo/CanvasX/commits/main)
+[![问题](https://img.shields.io/github/issues/UGooTo/CanvasX?style=flat-square)](https://github.com/UGooTo/CanvasX/issues)
 [![M8ven Verified](https://m8ven.ai/badge/mcp/jayibidi-ugaeo-xaryjk?variant=verified&v=6f7b963ab366917f644f86148e2414d1)](https://m8ven.ai/mcp/jayibidi-ugaeo-xaryjk?s=readme)
 [![官网](https://img.shields.io/badge/Official%20Website-ugooto.cn-blue?style=for-the-badge)](https://www.ugooto.cn/)
 # CanvasX · 安装与部署说明
 
 > **开源免费** · 电商批量产品图 / 详情图生成 · 本地桌面工作台（Tauri 2 + Python sidecar）
 >
-> 版本基线：v0.1.23 · 平台：Windows x64 / macOS（Apple Silicon + Intel）/ Linux x64
+> 版本基线：v0.1.32 · 平台：Windows x64 / macOS（Apple Silicon + Intel）/ Linux x64
 >
 > 本文件只讲**安装、升级、卸载、排障与开发环境**。功能怎么用见 [`docs/13-操作手册.md`](docs/13-操作手册.md)。
 
@@ -55,7 +55,7 @@ CanvasX 是一个**装在本机的桌面应用**：
 | macOS（Apple Silicon / Intel） | `CanvasX_<版本>_aarch64.dmg` / `CanvasX_<版本>_x64.dmg`（ad-hoc 签名） |
 | Linux x64 | `CanvasX_<版本>_amd64.deb` / `.AppImage` |
 
-**务必核对 SHA256**（防下载损坏 / 被替换）——每个产物旁的 `*.sha256` 文件即为正确值，或对 Windows 安装包用：
+**务必核对 SHA256**（防下载损坏 / 被替换）——版本记录中的 SHA256 即为正确值，或对 Windows 安装包用：
 
 ```powershell
 certutil -hashfile CanvasX_<版本>_x64-setup.exe SHA256
@@ -94,7 +94,7 @@ certutil -hashfile CanvasX_<版本>_x64-setup.exe SHA256
 4. 回到「批量任务台」或「＋ 新对话」，即可开始使用。
 5. 随时点左下角 **《一分钟上手指南》** 打开操作手册。
 
-> Key 只保存在本机设置中、不写入日志；重启应用后需要重新填写（当前版本的刻意设计）。
+> API Key 只保存在本机、不写入日志：v0.1.32 起 Windows 用系统 DPAPI 加密保存到 `%APPDATA%\CanvasX\byok.dat`，**更新 / 重启后自动恢复、无需重填**；在「设置 → API Key」点「清除」即可删除本机 Key。
 
 ---
 
@@ -109,15 +109,17 @@ certutil -hashfile CanvasX_<版本>_x64-setup.exe SHA256
 | `%APPDATA%\CanvasX\assets\` | 上传/生成的素材文件 |
 | `%APPDATA%\CanvasX\output\` | 导出产物 |
 | `%APPDATA%\CanvasX\sidecar.log` | 后端运行日志（排障第一入口） |
+| `%APPDATA%\CanvasX\byok.dat` | API Key 的 DPAPI 加密密文（仅当前 Windows 用户可解密） |
 
 **备份**：退出应用后，整目录复制即为完整备份（含画布、素材、设置）。恢复时整目录覆盖回原位。
 
-**迁移到另一台机器**：复制整个 `CanvasX` 目录到新机器的同位置即可；API Key 需重新填写。
+**迁移到另一台机器**：复制整个 `CanvasX` 目录到新机器的同位置即可；`byok.dat` 与当前 Windows 用户绑定，换机后 API Key 需重新填写。
 
 ---
 
 ## 5. 升级
 
+- **自动更新（v0.1.29+）**：应用启动约 4 秒后静默检查 GitHub Release 的 `latest.json`，发现新版本弹窗确认 → 下载并校验 minisign 签名 → 安装并重启；也可在「设置 → 更多设置 → 版本更新 · 检查更新」手动检查。更新只替换程序文件，`%APPDATA%\CanvasX` 数据与 API Key 保留。
 - 直接运行新版本安装包覆盖安装，**数据不丢**（数据在 `%APPDATA%`，卸载不删）。
 - Windows 安装前会自动结束残留的 sidecar 进程（`canvasx-sidecar.exe`），避免旧版文件占用导致覆盖失败。
 - 覆盖安装后首次启动会做一次数据库结构补齐（只增表，不改旧表）。
@@ -151,6 +153,7 @@ certutil -hashfile CanvasX_<版本>_x64-setup.exe SHA256
 | 画布缩略图不显示 | 保存时导出快照失败 | 不影响数据；重新保存一次即可生成封面 |
 | 中文乱码 / 界面英文 | 语言设置 | 设置 → 语言，切换后重启界面 |
 | 杀毒软件报毒 | 未签名 exe + 本地起子进程 | 加白名单；核对 SHA256 确认来源 |
+| 检查更新失败 / 下载失败 | 访问不到 GitHub 或 `latest.json` 未发布 | 确认可访问 GitHub Releases；也可直接到 Release 页手动下载新安装包覆盖安装 |
 
 > 注：v0.1.22 及更早版本 sidecar 是「随包 Python 解释器」，在未装 Python / VC 运行库的干净机器上可能报「后端未就绪（os error 10061）」。v0.1.23 起 sidecar 已用 PyInstaller 打包为**自包含单文件程序**，彻底解决此问题，无需再预装任何运行环境。
 
@@ -205,7 +208,13 @@ powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
 
 发版前版本号必须同步：`apps/desktop/src-tauri/tauri.conf.json`、`apps/desktop/package.json`、`apps/web/package.json`、`Cargo.toml`（以及 `apps/sidecar/canvasx/config.py` 的 `APP_VERSION`）。
 
-macOS / Linux 构建走 GitHub Actions（`.github/workflows/release.yml`）：三个平台各自用 PyInstaller 打对应平台的 sidecar，再 Tauri 打包（macOS ad-hoc 签名 `codesign --sign -`，Linux 出 deb + AppImage）。
+**日常发布走 CI，不本地构建**。GitHub Actions（`.github/workflows/release.yml`）在 push `v*` tag（或手动 `workflow_dispatch`）时，三平台并行构建：
+
+- Windows x64：PyInstaller sidecar + Tauri NSIS（`CanvasX_<版本>_x64-setup.exe`）
+- macOS（Apple Silicon + Intel）：PyInstaller sidecar（ad-hoc 签名）+ Tauri DMG，应用本体用 `codesign --sign -` 做 ad-hoc 签名
+- Linux x64：PyInstaller sidecar + Tauri deb / AppImage
+
+tag 触发时自动创建/更新对应 Release 并上传各平台产物与 updater `.sig`。仓库 Secrets 配置 `TAURI_SIGNING_PRIVATE_KEY`（私钥，无密码时密码可留空）后，三平台会同时产出 updater 签名；未配置时工作流会自动关闭 updater 产物，保证安装包仍能构建成功。
 
 ### 8.5 自测
 
@@ -245,6 +254,10 @@ release/        已构建的安装包（不入库）
 
 | 版本 | 主要变化 | 产物 |
 |---|---|---|
+| 0.1.32 | API Key 本地 DPAPI 加密持久化（更新/重启免重填） | `CanvasX_0.1.32_x64-setup.exe` + `.sig` + `latest.json`（三平台 CI 构建） |
+| 0.1.31 | 修复模型拉取为空；检查更新改系统对话框 + 手动下载兜底 | `CanvasX_0.1.31_x64-setup.exe` |
+| 0.1.30 | 模型按官方定价目录精确分类（对话 146 / 图像 48 / 音视频 73） | `CanvasX_0.1.30_x64-setup.exe` |
+| 0.1.29 | Tauri 2 GitHub Release 自动更新（签名 + `latest.json`）；模型三类分组 | `CanvasX_0.1.29_x64-setup.exe` + `.sig` |
 | 0.1.23 | sidecar 改 PyInstaller 自包含单文件（修复 10061）+ AI 对话中心收尾（结果卡三键/参考图套图/上下文滑动窗口/结果缓存/省钱助手/30 天清理）+ macOS/Linux 构建 | Windows/macOS/Linux 三平台 |
 | 0.1.22 | AI 对话中心 P3–P5：附件分析 + 图片生成 + 批量生图 | `CanvasX_0.1.22_x64-setup.exe` |
 | 0.1.10 | 插件 P0（协议/校验/存储）+ 许可字体排版 + 指南按钮 | `release/CanvasX_0.1.10_x64-setup.exe` |

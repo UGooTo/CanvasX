@@ -48,7 +48,7 @@
     "longDescription": "CanvasX - 本地桌面电商出图工作台，重计算在本地，身份与账本在云端",
     "license": "CanvasX Non-Commercial Source-Available License 1.0",
     "licenseFile": "icons/nsis/LICENSE.rtf",
-    "macOS": { "minimumSystemVersion": "11.0", "entitlements": "entitlements.plist" },
+    "macOS": { "minimumSystemVersion": "11.0", "entitlements": "entitlements.plist", "signingIdentity": "-" },
     "windows": {
       "wix": null,
       "nsis": {

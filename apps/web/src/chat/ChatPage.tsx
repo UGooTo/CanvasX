@@ -1,8 +1,8 @@
 /** AI 对话中心 · 对话主视窗（P3–P5：文本流式 + 附件 + 专家技能 + 图片生成 + 批量生图）。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { chatApi, stopStream, streamMessage, generateImage, generateBatch, analyzeAttachment } from './api'
+import { chatApi, stopStream, streamMessage, generateImage, generateBatch, analyzeAttachment, listExperts, listSkills } from './api'
 import { api } from '../api/client'
-import type { ChatMessage, ChatMode, Conversation } from '../types'
+import type { ChatMessage, ChatMode, Conversation, Expert, Skill } from '../types'
 import MessageBubble from './MessageBubble'
 import { AttachmentBar, ExpertPicker, PlusMenu, SkillPicker, useAttachmentState } from './PlusMenu'
 import './chat.css'
@@ -12,6 +12,13 @@ const MODES: { id: ChatMode; label: string }[] = [
   { id: 'image', label: '图片生成' },
   { id: 'batch', label: '批量生图' },
 ]
+
+/** 专家 ID → 中文名兜底（与 resources/experts.json 一致，接口未返回时也不显示英文 ID） */
+const EXPERT_NAME_FALLBACK: Record<string, string> = {
+  'sticker-expert': '贴纸设计专家',
+  'ecom-expert': '电商运营专家',
+  'global-expert': '跨境外贸专家',
+}
 
 /** 打字机渲染节流间隔：合并高频 delta，防高频 setState（沿用画布 #185 教训）。 */
 const FLUSH_MS = 50
@@ -54,6 +61,8 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
   const [expertOpen, setExpertOpen] = useState(false)
   const [skillOpen, setSkillOpen] = useState(false)
   const [convs, setConvs] = useState<Conversation[]>([])
+  const [experts, setExperts] = useState<Expert[]>([])
+  const [skillList, setSkillList] = useState<Skill[]>([])  /* 名称映射 & + 菜单二级列表 */
   const bottomRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   /* 流式状态：占位消息 id + 节流缓冲（不直接进 React state，50ms 合并 flush 一次） */
@@ -99,6 +108,21 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
 
   useEffect(() => { void loadConvs() }, [loadConvs])
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, busy])
+  /* 专家 / 技能元数据：徽章显示中文名、＋ 菜单二级列表共用 */
+  useEffect(() => {
+    void listExperts().then(setExperts).catch(() => {})
+    void listSkills().then(setSkillList).catch(() => {})
+  }, [])
+
+  const expertName = useMemo(
+    () => experts.find(e => e.id === expert)?.name || EXPERT_NAME_FALLBACK[expert] || '',
+    [experts, expert],
+  )
+  const skillNames = useMemo(() => {
+    if (!skillList.length) return []
+    const map = new Map(skillList.map(s => [s.id, s.name]))
+    return skills.map(id => map.get(id)).filter((n): n is string => !!n)
+  }, [skillList, skills])
 
   /* 流式 flush：把缓冲增量合并进占位消息（函数式更新，只改一个 key） */
   const flushStream = useCallback((final = false) => {
@@ -345,7 +369,7 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
             }}
           />
           <div className="chat-toolbar">
-            <button className="chat-tool" title="添加" onClick={() => setPlusOpen(true)}>＋</button>
+            <button className="chat-tool chat-plus" title="添加（文件 / 专家 / 技能 / 历史）" onClick={() => setPlusOpen(true)}>＋</button>
             <button className="chat-tool" title="历史对话" onClick={() => { void loadConvs(); setHistOpen(true) }}>🕘</button>
             <div className="chat-mode-group">
               {MODES.map(m => (
@@ -371,22 +395,27 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
           {(expert || skills.length > 0) && (
             <div className="chat-badges">
               {expert && <button className="chat-badge" onClick={() => setExpertOpen(true)} title="点击更换专家">
-                {(() => { /* 专家名懒查 */ return expert })()} 专家</button>}
-              {skills.length > 0 && <button className="chat-badge" onClick={() => setSkillOpen(true)}>🧩 {skills.length} 个技能</button>}
+                {expertName || '已选专家'}</button>}
+              {skills.length > 0 && <button className="chat-badge" onClick={() => setSkillOpen(true)} title="点击更换技能">
+                🧩 {skillNames.length ? skillNames.join('、') : `${skills.length} 个技能`}</button>}
             </div>
           )}
         </div>
       </div>
 
-      {/* ＋ 菜单 */}
+      {/* ＋ 菜单（专家 / 技能为右侧二级菜单） */}
       {plusOpen && (
         <PlusMenu
           onClose={() => setPlusOpen(false)}
           onAddFile={att.addFile}
           onAddFolder={att.addFolder}
           onOpenHistory={() => { void loadConvs(); setHistOpen(true) }}
-          onOpenExperts={() => setExpertOpen(true)}
-          onOpenSkills={() => setSkillOpen(true)}
+          experts={experts}
+          skills={skillList}
+          activeExpert={expert}
+          activeSkills={skills}
+          onPickExpert={pickExpert}
+          onToggleSkill={toggleSkill}
         />
       )}
 

@@ -54,9 +54,9 @@ export default function App() {
   const groups: { title: string; items: NavItem[] }[] = [
     { title: '', items: [
       { id: 'chat', label: t('nav_chat'), ico: '＋' },
-      { id: 'redbook', label: t('nav_redbook'), ico: '▣' },
       { id: 'canvas', label: t('nav_canvas'), ico: '◇' },
       { id: 'batch', label: t('nav_batch'), ico: '▦' },
+      { id: 'redbook', label: t('nav_redbook'), ico: '📖' },
     ] },
     { title: t('group_project'), items: [{ id: 'project-create', label: t('nav_create'), ico: '＋' }] },
     { title: t('group_assets'), items: [

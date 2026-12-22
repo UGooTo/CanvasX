@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, shell } from '../api/client'
 import { checkForUpdate } from '../update'
 import type { Lang, Theme } from '../ui/prefs'
 import type { ApiSetting, AppConfig, Me } from '../types'
+
+/** 三类模型的默认绑定（未保存过绑定时自动预选；模型目录里不存在则保持为空） */
+const DEFAULT_MODELS = {
+  chat: 'deepseek-v4.1-flash-1214',
+  image: 'doubao-seedream-5-5-261028',
+  vision: 'wan3.0-video',
+} as const
 
 type Tab = 'api' | 'more' | 'account'
 
@@ -45,11 +52,14 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
   const [code, setCode] = useState('')
   const [localUnlocked, setLocalUnlocked] = useState(false)
   const [bind, setBind] = useState({ image: '', chat: '', vision: '' })
+  const bindRef = useRef(bind)
+  bindRef.current = bind
 
   const load = useCallback(async () => {
     try {
       const s = await api.get<ApiSetting>('/settings/api')
       setSt(s); setBase(s.base_url); setBind(s.bindings)
+      bindRef.current = s.bindings
     } catch (e) { setMsg(String((e as Error).message || e)) }
   }, [])
   useEffect(() => { void load() }, [load])
@@ -83,6 +93,25 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
         rows.push({ id, category: String(m.category || m.model_type || '').trim() })
       }
       setModelRows(rows)
+      /* 默认模型预选：仅在当前未绑定时生效，且模型目录里必须存在该模型 */
+      const idsOf = (cat: string) => rows.filter(x => x.category === cat).map(x => x.id)
+      const chatIds = idsOf('对话')
+      const imageIds = idsOf('图像')
+      const avIds = idsOf('音视频')
+      const cur = bindRef.current
+      const next = {
+        chat: cur.chat || (chatIds.includes(DEFAULT_MODELS.chat) ? DEFAULT_MODELS.chat : ''),
+        image: cur.image || (imageIds.includes(DEFAULT_MODELS.image) ? DEFAULT_MODELS.image : ''),
+        vision: cur.vision || (avIds.includes(DEFAULT_MODELS.vision) ? DEFAULT_MODELS.vision : ''),
+      }
+      const changed = next.chat !== cur.chat || next.image !== cur.image || next.vision !== cur.vision
+      if (changed) {
+        setBind(next)
+        bindRef.current = next
+        try {
+          await api.post('/settings/models', next)
+        } catch { /* 默认绑定保存失败不阻塞：用户仍可手动点「保存模型绑定」 */ }
+      }
     } catch (e) { setMsg(String((e as Error).message || e)) }
   }
 

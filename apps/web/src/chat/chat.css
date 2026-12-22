@@ -119,6 +119,60 @@
 }
 .plus-item:hover, .picker-item:hover { background: var(--card, #161b26); }
 .plus-item .ico, .picker-item .ico { font-size: 18px; width: 22px; text-align: center; }
+
+/* ＋ 菜单二级菜单（专家 / 技能） */
+.plus-menu {
+  position: relative;
+  overflow: visible;
+  max-height: none;
+  border-radius: 14px;
+}
+.plus-item { position: relative; }
+.plus-item .plus-label { flex: 1; min-width: 0; text-align: left; }
+.plus-item .plus-caret { margin-left: auto; color: var(--muted, #8892a6); font-size: 18px; line-height: 1; }
+.plus-item.has-sub.open,
+.plus-item.has-sub:hover { background: var(--card, #161b26); color: var(--text, #e6e9f0); }
+.plus-sub-wrap { position: relative; }
+.plus-submenu {
+  position: absolute;
+  left: calc(100% + 10px);
+  bottom: -8px;
+  width: 268px;
+  background: var(--bg, #0e1117);
+  border: 1px solid var(--border, #232a38);
+  border-radius: 12px;
+  padding: 8px;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, .55);
+  z-index: 5;
+}
+.plus-submenu-wide { width: 300px; }
+.plus-subtitle { font-size: 12px; color: var(--muted, #8892a6); padding: 4px 10px 6px; }
+.plus-subempty { font-size: 12px; color: var(--muted, #8892a6); padding: 10px 12px; }
+.plus-subitem { align-items: center; gap: 10px; }
+.plus-subitem .ico { width: 24px; flex: 0 0 24px; font-size: 18px; }
+.plus-subtext { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; text-align: left; }
+.plus-subtext b { font-size: 13px; font-weight: 600; color: var(--text, #e6e9f0); }
+.plus-subtext small { font-size: 11px; color: var(--muted, #8892a6); line-height: 1.4; }
+.plus-subitem.on { background: var(--card, #161b26); }
+.plus-check { margin-left: auto; color: var(--accent, #e71438); font-weight: 700; font-size: 13px; }
+.plus-checkbox {
+  width: 16px; height: 16px; flex: 0 0 16px;
+  border-radius: 4px; border: 1px solid var(--border, #232a38);
+  display: grid; place-items: center;
+  font-size: 11px; font-weight: 700; color: #fff;
+}
+.plus-checkbox.on { background: var(--accent, #e71438); border-color: var(--accent, #e71438); }
+.plus-subfoot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 6px; padding: 8px 8px 2px;
+  border-top: 1px solid var(--border, #232a38);
+}
+.plus-done {
+  padding: 4px 12px; border-radius: 7px;
+  border: 1px solid var(--accent, #e71438);
+  background: var(--accent, #e71438);
+  color: #fff; font-size: 12px; cursor: pointer;
+}
 .picker-item.on { background: var(--card, #161b26); border: 1px solid var(--accent, #e71438); }
 .picker-title { font-size: 12px; color: var(--muted, #8892a6); padding: 6px 12px; }
 
@@ -151,11 +205,12 @@
 .msg-batch .btn { margin-top: 8px; }
 
 /* ── 徽章 ── */
-.chat-badges { display: flex; gap: 6px; margin-top: 12px; }
+.chat-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .chat-badge {
   font-size: 12px; padding: 5px 12px; border-radius: 999px;
   background: var(--card, #161b26); border: 1px solid var(--accent, #e71438);
   color: var(--text, #e6e9f0); cursor: pointer;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 /* P5 省钱助手预估 */
@@ -216,6 +271,47 @@
   transition: border-color .15s, color .15s;
 }
 .chat-tool:hover { border-color: var(--muted, #8892a6); }
+
+/* 工具栏主「＋」按钮：加粗加大 + 微 3D（高光/内阴影/投影/按压下沉） */
+.chat-tool.chat-plus {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  padding: 0;
+  border-radius: 13px;
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  background: linear-gradient(148deg, #ff6375 0%, #f02a4c 42%, #cf1133 72%, #a80b28 100%);
+  border: 1px solid rgba(255, 255, 255, .28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .5),
+    inset 0 -3px 5px rgba(0, 0, 0, .28),
+    0 5px 12px rgba(231, 20, 56, .42),
+    0 2px 3px rgba(0, 0, 0, .35);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .3);
+  transform: translateY(-1px);
+  transition: transform .12s ease, box-shadow .12s ease, filter .12s ease;
+}
+.chat-tool.chat-plus:hover {
+  border-color: rgba(255, 255, 255, .45);
+  filter: brightness(1.07);
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .55),
+    inset 0 -3px 5px rgba(0, 0, 0, .26),
+    0 8px 18px rgba(231, 20, 56, .5),
+    0 2px 4px rgba(0, 0, 0, .4);
+}
+.chat-tool.chat-plus:active {
+  transform: translateY(1px);
+  filter: brightness(.96);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, .38),
+    inset 0 -1px 1px rgba(255, 255, 255, .18),
+    0 2px 5px rgba(231, 20, 56, .32);
+}
 .chat-tool.on {
   border-color: var(--accent, #e71438);
   color: var(--accent, #e71438);

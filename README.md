@@ -9,7 +9,7 @@
 
 > **开源免费** · 电商批量产品图 / 详情图生成 · 本地桌面工作台（Tauri 2 + Python sidecar）
 >
-> 版本基线：v0.1.33 · 平台：Windows x64 / macOS（Apple Silicon + Intel）/ Linux x64
+> 版本基线：v0.1.34 · 平台：Windows x64 / macOS（Apple Silicon + Intel）/ Linux x64
 >
 > 本文件只讲**安装、升级、卸载、排障与开发环境**。功能怎么用见 [`docs/13-操作手册.md`](docs/13-操作手册.md)。
 
@@ -258,6 +258,7 @@ release/        已构建的安装包（不入库）
 
 | 版本 | 主要变化 | 产物 |
 |---|---|---|
+| 0.1.34 | 三类模型默认绑定（deepseek-v4.1-flash-1214 / doubao-seedream-5-5-261028 / wan3.0-video）；主导航调整并改用书本图标；对话中心「＋」按钮微 3D 与专家/技能二级菜单；专家/技能徽章显示中文名 | `CanvasX_0.1.34_x64-setup.exe` + `.sig`（本地构建，未推送 GitHub） |
 | 0.1.33 | **红绿书爆款图文生成器**（RedInk 技术流复刻：可编辑大纲、封面优先并发生图、Style Bible、发布文案、单页重绘/取消/恢复、画布批量投放）+ 内嵌手册新增红绿书章节 | `CanvasX_0.1.33_x64-setup.exe` + `.sig`（本地构建，未推送 GitHub） |
 | 0.1.32 | API Key 本地 DPAPI 加密持久化（更新/重启免重填） | `CanvasX_0.1.32_x64-setup.exe` + `.sig` + `latest.json`（三平台 CI 构建） |
 | 0.1.31 | 修复模型拉取为空；检查更新改系统对话框 + 手动下载兜底 | `CanvasX_0.1.31_x64-setup.exe` |

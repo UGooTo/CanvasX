@@ -33,29 +33,108 @@ function mimeOf(name: string): string {
   return 'text/plain'
 }
 
-/* ── ＋ 菜单 ── */
-export function PlusMenu({ onClose, onAddFile, onAddFolder, onOpenHistory, onOpenExperts, onOpenSkills }: {
+/* ── ＋ 菜单（含专家 / 技能右侧二级菜单） ── */
+export function PlusMenu({
+  onClose, onAddFile, onAddFolder, onOpenHistory,
+  experts, skills, activeExpert, activeSkills, onPickExpert, onToggleSkill,
+}: {
   onClose: () => void
   onAddFile: () => void
   onAddFolder: () => void
   onOpenHistory: () => void
-  onOpenExperts: () => void
-  onOpenSkills: () => void
+  experts: Expert[]
+  skills: Skill[]
+  activeExpert: string
+  activeSkills: string[]
+  onPickExpert: (id: string) => void
+  onToggleSkill: (id: string) => void
 }) {
+  const [sub, setSub] = useState<'expert' | 'skill' | null>(null)
+  const toggleSub = (next: 'expert' | 'skill') => setSub(prev => (prev === next ? null : next))
   return (
     <div className="plus-mask" onClick={onClose}>
       <div className="plus-menu" onClick={e => e.stopPropagation()}>
-        {[
-          { ico: '📎', label: '添加文件', fn: onAddFile },
-          { ico: '📁', label: '选择本地文件夹', fn: onAddFolder },
-          { ico: '🎨', label: '添加贴纸设计专家', fn: onOpenExperts },
-          { ico: '🧩', label: '添加技能', fn: onOpenSkills },
-          { ico: '🕘', label: '添加历史对话', fn: onOpenHistory },
-        ].map(it => (
-          <button key={it.label} className="plus-item" onClick={() => { it.fn(); onClose() }}>
-            <span className="ico">{it.ico}</span>{it.label}
+        <button className="plus-item" onClick={() => { onAddFile(); onClose() }}>
+          <span className="ico">📎</span><span className="plus-label">添加文件</span>
+        </button>
+        <button className="plus-item" onClick={() => { onAddFolder(); onClose() }}>
+          <span className="ico">📁</span><span className="plus-label">选择本地文件夹</span>
+        </button>
+
+        <div className="plus-sub-wrap">
+          <button
+            className={`plus-item has-sub ${sub === 'expert' ? 'open' : ''}`}
+            aria-expanded={sub === 'expert'}
+            onClick={() => toggleSub('expert')}
+          >
+            <span className="ico">🎨</span><span className="plus-label">添加专家</span>
+            <span className="plus-caret">›</span>
           </button>
-        ))}
+          {sub === 'expert' && (
+            <div className="plus-submenu" onClick={e => e.stopPropagation()}>
+              <div className="plus-subtitle">选择专家</div>
+              {experts.length === 0 ? (
+                <div className="plus-subempty">暂无专家</div>
+              ) : experts.map(e => (
+                <button
+                  key={e.id}
+                  className={`plus-item plus-subitem ${activeExpert === e.id ? 'on' : ''}`}
+                  onClick={() => { onPickExpert(e.id); onClose() }}
+                >
+                  <span className="ico">{e.emoji}</span>
+                  <div className="plus-subtext">
+                    <b>{e.name}</b>
+                    <small>{e.skills.join(' · ')}</small>
+                  </div>
+                  {activeExpert === e.id && <span className="plus-check">✓</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="plus-sub-wrap">
+          <button
+            className={`plus-item has-sub ${sub === 'skill' ? 'open' : ''}`}
+            aria-expanded={sub === 'skill'}
+            onClick={() => toggleSub('skill')}
+          >
+            <span className="ico">🧩</span><span className="plus-label">添加技能</span>
+            <span className="plus-caret">›</span>
+          </button>
+          {sub === 'skill' && (
+            <div className="plus-submenu plus-submenu-wide" onClick={e => e.stopPropagation()}>
+              <div className="plus-subtitle">添加技能（可多选）</div>
+              {skills.length === 0 ? (
+                <div className="plus-subempty">暂无技能</div>
+              ) : skills.map(s => {
+                const on = activeSkills.includes(s.id)
+                return (
+                  <button
+                    key={s.id}
+                    className={`plus-item plus-subitem ${on ? 'on' : ''}`}
+                    title={s.desc}
+                    onClick={() => onToggleSkill(s.id)}
+                  >
+                    <span className={`plus-checkbox ${on ? 'on' : ''}`}>{on ? '✓' : ''}</span>
+                    <div className="plus-subtext">
+                      <b>{s.name}</b>
+                      <small>{s.desc}</small>
+                    </div>
+                  </button>
+                )
+              })}
+              <div className="plus-subfoot">
+                <span className="muted small">点击切换，可多选</span>
+                <button className="plus-done" onClick={onClose}>完成</button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <button className="plus-item" onClick={() => { onOpenHistory(); onClose() }}>
+          <span className="ico">🕘</span><span className="plus-label">添加历史对话</span>
+        </button>
       </div>
     </div>
   )

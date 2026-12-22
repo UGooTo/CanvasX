@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "default": "fresh",
+  "presets": {
+    "fresh": {
+      "name": "清新治愈",
+      "description": "奶油白底、低饱和绿/粉点缀、自然柔光、留白卡片",
+      "palette": ["#F7F3EA", "#DCEBDD", "#2F4F3A", "#E8B4A2"],
+      "typography": "圆润无衬线，标题粗体、正文中等字重",
+      "layout": "留白卡片 + 手写标签 + 小图标",
+      "motifs": ["植物", "纸张", "柔光", "小贴纸"],
+      "mood": "清新治愈",
+      "lighting": "自然柔光",
+      "size": "1080x1440"
+    },
+    "minimal": {
+      "name": "极简杂志",
+      "description": "米白/黑白高对比、大标题、网格排版、少量强调色",
+      "palette": ["#FAFAF7", "#111111", "#D8D3C8", "#C8553D"],
+      "typography": "现代无衬线 + 衬线标题对比",
+      "layout": "网格对齐、大留白、细线分隔",
+      "motifs": ["几何线条", "编号", "色块"],
+      "mood": "克制高级",
+      "lighting": "均匀棚拍光",
+      "size": "1080x1440"
+    },
+    "magazine": {
+      "name": "杂志封面感",
+      "description": "强视觉主图 + 大字标题 + 拼贴元素 + 高饱和点缀",
+      "palette": ["#F4E9D8", "#1F2A44", "#E4572E", "#F3A712"],
+      "typography": "粗黑标题 + 细体副标题",
+      "layout": "主图占 60%，标题压图，标签条",
+      "motifs": ["拼贴", "胶带", "箭头", "粗描边"],
+      "mood": "活力吸睛",
+      "lighting": "明亮硬光",
+      "size": "1080x1440"
+    },
+    "handbook": {
+      "name": "手账笔记",
+      "description": "方格纸/牛皮纸背景、手写字体、荧光笔重点、贴纸感",
+      "palette": ["#FFF8E7", "#C9A66B", "#3B3B3B", "#FFD166"],
+      "typography": "手写体标题 + 清晰正文",
+      "layout": "手账分栏、便签、勾选框",
+      "motifs": ["方格纸", "胶带", "荧光笔", "便签"],
+      "mood": "亲切实用",
+      "lighting": "暖色台灯",
+      "size": "1080x1440"
+    },
+    "tech": {
+      "name": "科技质感",
+      "description": "深色底 + 霓虹青/紫渐变、玻璃拟态卡片、锐利排版",
+      "palette": ["#0E1117", "#1B2230", "#5EEAD4", "#A78BFA"],
+      "typography": "几何无衬线，标题紧凑",
+      "layout": "深色卡片、渐变描边、数据标签",
+      "motifs": ["网格", "光晕", "芯片/数据条"],
+      "mood": "未来专业",
+      "lighting": "冷色轮廓光",
+      "size": "1080x1440"
+    }
+  }
+}

@@ -9,6 +9,7 @@ import TeamPage from './pages/TeamPage'
 import { usePrefs } from './ui/prefs'
 import GuideWindow from './ui/GuideWindow'
 import ChatPage from './chat/ChatPage'
+import RedbookPage from './redbook/RedbookPage'
 import type { AppConfig, Me, Page } from './types'
 
 type NavItem = { id: Page; label: string; ico: string }
@@ -53,6 +54,7 @@ export default function App() {
   const groups: { title: string; items: NavItem[] }[] = [
     { title: '', items: [
       { id: 'chat', label: t('nav_chat'), ico: '＋' },
+      { id: 'redbook', label: t('nav_redbook'), ico: '▣' },
       { id: 'canvas', label: t('nav_canvas'), ico: '◇' },
       { id: 'batch', label: t('nav_batch'), ico: '▦' },
     ] },
@@ -69,7 +71,7 @@ export default function App() {
   ]
 
   const titles: Record<Page, string> = {
-    batch: t('nav_batch'), canvas: t('nav_canvas'), chat: t('nav_chat'), 'project-create': t('nav_create'),
+    batch: t('nav_batch'), canvas: t('nav_canvas'), chat: t('nav_chat'), redbook: t('nav_redbook'), 'project-create': t('nav_create'),
     'assets-mine': t('nav_assets_mine'), 'assets-online': t('nav_assets_online'),
     'workspace-canvas': t('nav_ws_canvas'), vip: t('nav_vip'), plugins: t('nav_plugins'),
     settings: t('settings'),
@@ -148,6 +150,7 @@ export default function App() {
               {page === 'batch' && <BatchBoard config={config} keyReady={keyReady} onNeedKey={() => setShowSettings(true)} />}
               {page === 'canvas' && <CanvasListPage />}
               {page === 'chat' && <ChatPage onJumpBatch={() => setPage('batch')} />}
+              {page === 'redbook' && <RedbookPage />}
               {page === 'assets-mine' && <AssetsPage initial="mine" />}
               {page === 'assets-online' && <AssetsPage initial="online" />}
               {page === 'workspace-canvas' && (

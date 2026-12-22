@@ -330,3 +330,52 @@ CREATE TABLE IF NOT EXISTS generation_cache (
 );
 CREATE INDEX IF NOT EXISTS idx_gencache ON generation_cache(user_sub, capability, hash, created_at);
 
+-- ── 红绿书爆款图文生成器（docs/15，P1 起）──────────────────
+CREATE TABLE IF NOT EXISTS redbook_sessions (
+  id TEXT PRIMARY KEY,
+  user_sub TEXT NOT NULL,
+  topic TEXT NOT NULL,
+  style_preset TEXT NOT NULL DEFAULT 'fresh',
+  page_count INTEGER NOT NULL DEFAULT 5,
+  stage TEXT NOT NULL DEFAULT 'planning',       -- planning|outline|generating|result|failed|cancelled
+  status TEXT NOT NULL DEFAULT 'running',       -- running|done|failed|cancelled
+  outline_json TEXT NOT NULL DEFAULT '{}',
+  style_bible_json TEXT NOT NULL DEFAULT '{}',
+  content_json TEXT NOT NULL DEFAULT '{}',
+  reference_asset_ids_json TEXT NOT NULL DEFAULT '[]',
+  prompt_version TEXT NOT NULL DEFAULT 'v1',
+  error TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rb_sessions_user ON redbook_sessions(user_sub, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS redbook_pages (
+  session_id TEXT NOT NULL,
+  idx INTEGER NOT NULL,
+  type TEXT NOT NULL DEFAULT 'content',          -- cover|content|summary
+  title TEXT NOT NULL DEFAULT '',
+  subtitle TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  visual TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',        -- pending|generating|qa|ok|failed|skipped
+  asset_id TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT '',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  qa_json TEXT NOT NULL DEFAULT '{}',
+  model TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (session_id, idx),
+  FOREIGN KEY (session_id) REFERENCES redbook_sessions(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS redbook_events (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  idx INTEGER NOT NULL DEFAULT -1,
+  event TEXT NOT NULL,
+  data_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rb_events_session ON redbook_events(session_id, created_at);
+

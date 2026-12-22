@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.33 (2026-12-23) — 红绿书爆款图文生成器（RedInk 技术流复刻）+ 画布批量投放
+
+- **内置工作台（侧边栏「红绿书爆款」）**：五阶段流程「输入主题 → 确认大纲 → 生成图文 → 结果与发布 → 历史会话」。
+  - 输入：主题（≤500 字）、页数 2–18、5 种视觉风格（清新治愈 / 极简杂志 / 杂志封面感 / 手账笔记 / 科技质感）、参考图最多 4 张（本地上传或资产库选择）、草稿本地保存。
+  - 大纲：可编辑总标题/副标题/关键词与每页标题、副标题、页面文案、配图建议；增删页、上下移动、设为封面；700ms 防抖自动保存 + 串行队列 + 生成前强制落库；支持「重新生成大纲」。
+  - 生成：封面优先生成并压缩 ≤200KB 作为其余页风格参考，内容页 `asyncio.Semaphore` 并行（默认 2，`CANVASX_REDBOOK_CONCURRENCY=1..4` 可配）；进度/失败隔离/取消（保留已完成页）；刷新或重启后中断页自动标记可重试；可选视觉 QA（绑定 vision 模型时）失败自动纠正重绘 1 次。
+  - 结果：灯箱预览（← → / Esc）、单页重绘/重试/下载、全部重绘、生成未完成页；发布文案（3 组备选标题、正文、话题标签，逐项/一键复制）；风格设定（Style Bible）；「发射到画布」按页序 4 列落图片节点、全部选中并自动适配视口（旧单图加入画布逻辑不变）。
+  - 历史会话抽屉：封面缩略图、阶段标签、恢复编辑、删除（不影响资产库与画布）。
+- **后端**：新增 `redbook_sessions` / `redbook_pages` / `redbook_events` 三表（`IF NOT EXISTS`）与 `apps/sidecar/canvasx/redbook/`（models / parser / prompts / store / service / media / cache / orchestrator）；新增 `/api/redbook/*` 路由：
+  - `GET /meta`（风格预设、页数范围）、`POST /sessions`、`GET /sessions`、`GET/PATCH/DELETE /sessions/{id}`、`GET /sessions/{id}/events`；
+  - `POST /sessions/{id}/generate`、`POST /sessions/{id}/pages/{idx}/regenerate`、`POST /sessions/{id}/content`、`POST /sessions/{id}/cancel`、`POST /sessions/{id}/outline/retry`；
+  - `GET/PATCH /sessions/{id}` 返回 `generating` / `contentRunning` 运行态；启动时 `recover_stale_sessions()` 清理中断任务。
+  - 提示词与资源：`resources/redbook/` 6 个模板（大纲/文案/图片/短图片/Style Bible/QA）+ `patterns.json` 爆款模板 + `style_presets.json` 5 风格；沿用 `UnifiedGateway`（CHAT / IMAGE_SYNC）、资产库、`generation_cache` 7 天缓存与 `usage_records` 记账。
+- **桌面/构建**：版本号统一 **0.1.33**（`tauri.conf.json` / `apps/desktop/package.json` / `apps/web/package.json` / `Cargo.toml` / `config.py APP_VERSION`）；`docs/13-操作手册.md` 新增「0.4 与 3.5 红绿书爆款图文」并同步到应用内嵌手册；README 版本记录与开发自测同步更新。
+- **验证**：
+  - 后端离线自测全通过：`test_groundwork` 12、`test_chat_p1` 14、`test_chat_p2` 14、`test_chat_p3` 12、`test_chat_p45` 15、`test_plugins*` 共 131、`test_redbook` 58、`test_redbook_p2` 41（0 失败）。
+  - 前端 `npm --prefix apps/web run build`（tsc --noEmit + vite build）通过。
+  - 打包 sidecar 启动冒烟通过：`/api/health`、`/api/redbook/meta`（5 风格）、无 Key 创建会话 503、资产上传/读取往返、三张红绿书表自动创建。
+- **本地构建（未推送 GitHub / 未更新 latest.json）**：`release/CanvasX_0.1.33_x64-setup.exe`（38.15 MiB，40,000,466 字节，SHA256 `fa02f1847bb8b93051666479cf85b9814904a1611af6083479819e345fa88722`）+ `CanvasX_0.1.33_x64-setup.exe.sig`。
+  - 说明：真实模型端到端验收（大纲/生图/重绘/发射画布实机流程）需在桌面端配置有效 API Key 后人工走查；GitHub tag / Release / CI 与 `release/latest.json` 维持 0.1.32 不变，待确认后再发布。
+
 ## 0.1.32 (2026-12-22) — API Key 本地加密持久化（更新/重启后免重填）
 
 - 新增 `apps/sidecar/canvasx/secret.py`：Windows 用 DPAPI（`CryptProtectData`）加密保存 BYOK Key 到 `%APPDATA%\CanvasX\byok.dat`；明文只在进程内存，不落盘、不写日志。

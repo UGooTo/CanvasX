@@ -1109,30 +1109,69 @@ function Workspace({ docId, title, onBack, onRename }: {
         setBanner(`电商模板「${drop.title}」已放入画布（提示词节点，变量为【占位】）`)
       } catch { localStorage.removeItem('canvasx.ecom-drop') }
     }
-    /* AI 对话中心「加入画布」：落 image-asset 节点（assetId + 外链 url 预览） */
+    /* AI 对话中心「加入画布」/ 红绿书「发射到画布」：落 image-asset 节点
+       兼容旧单图 { assetId, url, title } 与批量 { items: [{ assetId, title, url? }] } */
     const tryImageDrop = () => {
       try {
         const raw = localStorage.getItem('canvasx.image-drop')
         if (!raw) return
-        const drop = JSON.parse(raw) as { assetId: string; url: string; title: string; ts: number }
-        if (!drop.assetId || Date.now() - drop.ts > 10 * 60 * 1000) { localStorage.removeItem('canvasx.image-drop'); return }
+        const drop = JSON.parse(raw) as {
+          assetId?: string; url?: string; title?: string; ts: number
+          items?: { assetId?: string; url?: string; title?: string }[]
+        }
+        const list = Array.isArray(drop.items) && drop.items.length
+          ? drop.items
+          : (drop.assetId ? [{ assetId: drop.assetId, url: drop.url, title: drop.title }] : [])
+        const isBatch = Array.isArray(drop.items) && drop.items.length > 0
+        const items = list.filter((it): it is { assetId: string; url?: string; title?: string } => !!it && !!it.assetId)
+        if (!items.length || Date.now() - drop.ts > 10 * 60 * 1000) { localStorage.removeItem('canvasx.image-drop'); return }
         localStorage.removeItem('canvasx.image-drop')
-        const pos = screenToFlowPosition({ x: window.innerWidth / 2 - 100, y: window.innerHeight / 2 - 80 })
-        const id = `n-img-${Date.now().toString(36)}`
-        const z = registerNode(id)
-        setNodes(ns => [...ns, {
-          id, type: 'card', position: pos, zIndex: z,
-          data: { kind: 'card', nodeType: 'image-asset', title: drop.title || '对话生图', prompt: '', model: '', size: '', count: 1, state: 'idle', images: drop.url ? [drop.url] : [], text: '', history: [], idx: 0, assetId: drop.assetId } as AnyData,
-          style: { width: 500 },
-        }])
-        setSelId(id)
-        setBanner(`「${drop.title || '对话生图'}」已放入画布（图片节点）`)
+        const base = screenToFlowPosition({ x: window.innerWidth / 2 - 100, y: window.innerHeight / 2 - 80 })
+        const stamp = Date.now().toString(36)
+        const created: string[] = []
+        /* 按页序排布：每行 4 个，保持页序；不创建 edges（image-asset 无输入端口） */
+        const batch: FlowNode[] = items.map((it, i) => {
+          const id = `n-img-${stamp}-${i}`
+          const z = registerNode(id)
+          created.push(id)
+          const col = i % 4
+          const row = Math.floor(i / 4)
+          return {
+            id, type: 'card',
+            position: { x: base.x + col * 560, y: base.y + row * 660 }, zIndex: z,
+            /* 批量发射（红绿书）：全部新节点带 selected 标记，由 React Flow 同步进 selIds */
+            selected: isBatch ? true : undefined,
+            data: { kind: 'card', nodeType: 'image-asset', title: it.title || drop.title || '对话生图', prompt: '', model: '', size: '', count: 1, state: 'idle', images: it.url ? [it.url] : [], text: '', history: [], idx: i, assetId: it.assetId } as AnyData,
+            style: { width: 500 },
+          }
+        })
+        if (isBatch) {
+          /* 批量：清掉旧选中 → 追加新节点（全部选中）；等节点渲染测量后自动适配视口 */
+          setNodes(ns => [...ns.map(n => (n.selected ? { ...n, selected: undefined } : n)), ...batch])
+          setSelIds(created)
+          setSelId(created[0] || '')
+          /* 动画 180ms 结束在 400ms 自动保存之前，保证落盘的 viewport 是适配后的值 */
+          window.setTimeout(() => {
+            try {
+              void fitView({ nodes: created.map(id => ({ id })), padding: 0.28, duration: 180, maxZoom: 1 })
+            } catch { /* 节点尚未测量时放弃本次适配，不阻塞投放 */ }
+          }, 120)
+        } else {
+          /* 旧单图投放（AI 对话中心）：保持原有只追加、只选中的行为不变 */
+          setNodes(ns => [...ns, ...batch])
+          setSelId(created[0] || '')
+        }
+        setBanner(items.length > 1
+          ? `「${drop.title || '红绿书图文'}」已发射 ${items.length} 页到画布（已选中，可直接移动/分组）`
+          : (isBatch
+            ? `「${items[0].title || drop.title || '红绿书图文'}」已发射到画布（图片节点）`
+            : `「${items[0].title || '对话生图'}」已放入画布（图片节点）`))
       } catch { localStorage.removeItem('canvasx.image-drop') }
     }
     const tick = () => { tryDrop(); tryEcom(); tryImageDrop() }
     voicePoll.current = setInterval(tick, 1200)
     return () => { if (voicePoll.current) clearInterval(voicePoll.current) }
-  }, [screenToFlowPosition, setNodes, registerNode])
+  }, [screenToFlowPosition, setNodes, registerNode, fitView, setSelIds])
 
   /* 资产库（提示词预设，dx-canvas-asset-library/v1） */
   useEffect(() => {

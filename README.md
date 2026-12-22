@@ -9,7 +9,7 @@
 
 > **开源免费** · 电商批量产品图 / 详情图生成 · 本地桌面工作台（Tauri 2 + Python sidecar）
 >
-> 版本基线：v0.1.32 · 平台：Windows x64 / macOS（Apple Silicon + Intel）/ Linux x64
+> 版本基线：v0.1.33 · 平台：Windows x64 / macOS（Apple Silicon + Intel）/ Linux x64
 >
 > 本文件只讲**安装、升级、卸载、排障与开发环境**。功能怎么用见 [`docs/13-操作手册.md`](docs/13-操作手册.md)。
 
@@ -24,7 +24,7 @@ CanvasX 是一个**装在本机的桌面应用**：
 - 账号（可选）走 Casdoor OIDC；不配置云端账本时自动进入本机模式，免登录可用；
 - 图片、画布、任务数据全部落在本机 `%APPDATA%\CanvasX`，不上传第三方。
 
-主要能力：**AI 对话中心**（文本对话 / 图片生成 / 批量生图，支持附件分析、贴纸/电商/跨境三专家、通用技能）、批量任务台（平台规格 × SKU 批量出图）、无限画布（节点连线编排、生成历史与复现）、素材库（本地 + 在线）、多平台图片规格（8 平台 17 条）。
+主要能力：**AI 对话中心**（文本对话 / 图片生成 / 批量生图，支持附件分析、贴纸/电商/跨境三专家、通用技能）、**红绿书爆款图文**（主题 → 可编辑大纲 → 封面优先并发生成 3:4 图文 → 发布文案 → 一键发射画布）、批量任务台（平台规格 × SKU 批量出图）、无限画布（节点连线编排、生成历史与复现）、素材库（本地 + 在线）、多平台图片规格（8 平台 17 条）。
 
 ---
 
@@ -208,6 +208,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
 
 发版前版本号必须同步：`apps/desktop/src-tauri/tauri.conf.json`、`apps/desktop/package.json`、`apps/web/package.json`、`Cargo.toml`（以及 `apps/sidecar/canvasx/config.py` 的 `APP_VERSION`）。
 
+> 本地构建提示：`bundle.createUpdaterArtifacts=true` 时需要先设置 `TAURI_SIGNING_PRIVATE_KEY`（`~/.tauri/canvasx.key` 的内容）与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（无密码留空）；建议同时设置 `RUST_MIN_STACK=134217728`（避免 fat LTO 下 rustc 崩溃）。安装包与 updater `.sig` 位于 `apps/desktop/src-tauri/target/release/bundle/nsis/`；完整本地流程：前端构建 → PyInstaller 打包 sidecar → 复制进 `runtime/` → Tauri NSIS 打包。
+
 **日常发布走 CI，不本地构建**。GitHub Actions（`.github/workflows/release.yml`）在 push `v*` tag（或手动 `workflow_dispatch`）时，三平台并行构建：
 
 - Windows x64：PyInstaller sidecar + Tauri NSIS（`CanvasX_<版本>_x64-setup.exe`）
@@ -220,6 +222,8 @@ tag 触发时自动创建/更新对应 Release 并上传各平台产物与 updat
 
 ```bash
 python tests/test_groundwork.py     # 地基 12 项（无需网络/凭据）
+python tests/test_redbook.py        # 红绿书数据层+大纲 58 项（离线，mock 网关）
+python tests/test_redbook_p2.py     # 红绿书生成编排 41 项（离线，mock 网关）
 python tests/test_e2e.py            # 端到端 15 项（需先起 sidecar）
 cd apps/web && npm run build        # 类型检查 + 生产构建
 ```
@@ -254,6 +258,7 @@ release/        已构建的安装包（不入库）
 
 | 版本 | 主要变化 | 产物 |
 |---|---|---|
+| 0.1.33 | **红绿书爆款图文生成器**（RedInk 技术流复刻：可编辑大纲、封面优先并发生图、Style Bible、发布文案、单页重绘/取消/恢复、画布批量投放）+ 内嵌手册新增红绿书章节 | `CanvasX_0.1.33_x64-setup.exe` + `.sig`（本地构建，未推送 GitHub） |
 | 0.1.32 | API Key 本地 DPAPI 加密持久化（更新/重启免重填） | `CanvasX_0.1.32_x64-setup.exe` + `.sig` + `latest.json`（三平台 CI 构建） |
 | 0.1.31 | 修复模型拉取为空；检查更新改系统对话框 + 手动下载兜底 | `CanvasX_0.1.31_x64-setup.exe` |
 | 0.1.30 | 模型按官方定价目录精确分类（对话 146 / 图像 48 / 音视频 73） | `CanvasX_0.1.30_x64-setup.exe` |

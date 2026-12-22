@@ -60,6 +60,7 @@ export type Page =
   | 'workspace-canvas' | 'vip'
   | 'plugins'
   | 'chat'
+  | 'redbook'
   | 'settings'
 
 /** AI 对话中心（docs/14） */

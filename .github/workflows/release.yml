@@ -92,7 +92,8 @@ jobs:
         run: |
           set -e
           BUNDLES="nsis"
-          if [[ "${{ matrix.os }}" == macos* ]]; then BUNDLES="dmg"; fi
+          # macOS 需要同时构建 app 目标，Tauri 才会生成 updater 用的 .app.tar.gz + .sig
+          if [[ "${{ matrix.os }}" == macos* ]]; then BUNDLES="dmg,app"; fi
           if [[ "${{ matrix.os }}" == ubuntu* ]]; then BUNDLES="deb,appimage"; fi
           EXTRA_CONFIG=()
           if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
@@ -115,7 +116,9 @@ jobs:
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.sig
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.sig
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage.tar.gz
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.appimage
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.sig
 
@@ -131,6 +134,8 @@ jobs:
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.sig
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.sig
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage.tar.gz
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.appimage
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.sig

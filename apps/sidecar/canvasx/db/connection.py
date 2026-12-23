@@ -56,6 +56,20 @@ def init_db() -> None:
         cols = {r["name"] for r in c.execute("PRAGMA table_info(model_catalog)").fetchall()}
         if "category" not in cols:
             c.execute("ALTER TABLE model_catalog ADD COLUMN category TEXT NOT NULL DEFAULT ''")
+        # 增量迁移：label_jobs 补充装饰元素 / 场景要求 / 后台场景理解列
+        lcols = {r["name"] for r in c.execute("PRAGMA table_info(label_jobs)").fetchall()}
+        for col, ddl in (
+            ("motifs_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("scene_prompt", "TEXT NOT NULL DEFAULT ''"),
+            ("apply_scene", "TEXT NOT NULL DEFAULT ''"),
+            ("scene_guide_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ):
+            if col not in lcols:
+                c.execute(f"ALTER TABLE label_jobs ADD COLUMN {col} {ddl}")
+        for tbl in ("label_designs", "label_images"):
+            tcols = {r["name"] for r in c.execute(f"PRAGMA table_info({tbl})").fetchall()}
+            if "usage_json" not in tcols:
+                c.execute("ALTER TABLE " + tbl + " ADD COLUMN usage_json TEXT NOT NULL DEFAULT '{}'")
     _seed()
 
 

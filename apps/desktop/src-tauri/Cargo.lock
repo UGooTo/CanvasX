@@ -239,7 +239,7 @@ dependencies = [
 
 [[package]]
 name = "canvasx-desktop"
-version = "0.1.34"
+version = "0.1.38"
 dependencies = [
  "open",
  "serde",

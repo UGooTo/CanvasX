@@ -1,0 +1,80 @@
+{
+  "compositions": [
+    "环形主体元素花环 + 中央主题字",
+    "上下分区：上部插画 / 下部手写体",
+    "居中徽章式圆框 + 四角小元素",
+    "单一主体大特写 + 环绕小号文字",
+    "双细线边框 + 极简留白排版",
+    "复古雕版插画 + 拱形标题"
+  ],
+  "papers": [
+    "牛皮纸原色",
+    "米白压纹纸",
+    "浅陶土色纸",
+    "米黄羊皮纸",
+    "奶白哑光纸",
+    "浅卡其艺术纸"
+  ],
+  "typographies": [
+    "复古手写脚本体",
+    "传统衬线体 + 手写副标",
+    "粗衬线体 + 小号无衬线说明",
+    "优雅斜体手写体",
+    "几何无衬线体 + 细线装饰"
+  ],
+  "languages": {
+    "en": "英文",
+    "zh": "中文",
+    "bilingual": "英文主标题 + 中文小字"
+  },
+  "categories": {
+    "spice": {
+      "name": "香料 / 调味料",
+      "subject": "spices and seasonings",
+      "elements": ["Saffron", "Cinnamon", "Star Anise", "Cardamom", "Black Pepper", "Chili", "Bay Leaf", "Clove", "Cumin", "Turmeric", "Mustard Seed", "Rosemary"],
+      "labels": ["Handmade with Love {e}", "Pure {e} · Small Batch", "Artisan {e} Spices", "Premium {e} Blend", "Naturally Dried {e}"]
+    },
+    "coffee_tea": {
+      "name": "咖啡 / 茶饮",
+      "subject": "coffee and tea",
+      "elements": ["Coffee Bean", "Green Tea Leaf", "Black Tea", "Matcha", "Cocoa", "Vanilla", "Cinnamon", "Chamomile", "Jasmine", "Earl Grey"],
+      "labels": ["Freshly Roasted {e}", "Handpicked {e}", "Slow Brewed {e}", "Small Batch {e}", "Pure {e} Leaf"]
+    },
+    "bakery": {
+      "name": "烘焙 / 甜点",
+      "subject": "bakery and dessert",
+      "elements": ["Croissant", "Sourdough", "Butter", "Honey", "Strawberry", "Lemon", "Chocolate", "Vanilla Pod", "Almond", "Cinnamon Roll"],
+      "labels": ["Baked with Love {e}", "Freshly Made {e}", "Artisan {e} Pastry", "Homemade {e}", "Sweet {e} Treat"]
+    },
+    "skincare": {
+      "name": "护肤 / 美妆",
+      "subject": "skincare and beauty",
+      "elements": ["Botanical Leaf", "Rose Petal", "Aloe", "Lavender", "Camellia", "Vitamin C", "Hyaluronic", "Green Tea", "Chamomile", "Shea Butter"],
+      "labels": ["Botanical {e} Essence", "Pure {e} Care", "Natural {e} Formula", "Gentle {e} Glow", "Handmade {e} Skincare"]
+    },
+    "candle": {
+      "name": "香薰 / 蜡烛",
+      "subject": "home fragrance and candles",
+      "elements": ["Lavender", "Vanilla", "Bergamot", "Sandalwood", "Rose", "Fig", "Cedar", "Jasmine", "Eucalyptus", "Amber"],
+      "labels": ["Hand Poured {e}", "Slow Burn {e}", "Home Fragrance {e}", "Pure {e} Candle", "Small Batch {e}"]
+    },
+    "stationery": {
+      "name": "文具 / 手账",
+      "subject": "stationery and journals",
+      "elements": ["Vintage Pen", "Open Book", "Postage Stamp", "Wax Seal", "Botanical Sprig", "Ink Bottle", "Notebook", "Paper Plane", "Quill", "Ribbon"],
+      "labels": ["Handmade {e} Notes", "Vintage {e} Studio", "Little {e} Journal", "Paper & {e}", "Slow {e} Days"]
+    },
+    "gift": {
+      "name": "手工 / 礼品",
+      "subject": "handmade gifts and packaging",
+      "elements": ["Ribbon Bow", "Gift Tag", "Dried Flower", "Wax Seal", "Honey Jar", "Tea Tin", "Candle", "Soap Bar", "Baked Cookie", "Essential Oil"],
+      "labels": ["Made with Love {e}", "A Little Gift of {e}", "Handcrafted {e}", "Thank You · {e}", "Special {e} Edition"]
+    },
+    "other": {
+      "name": "其它 / 通用",
+      "subject": "handmade products",
+      "elements": ["Botanical Leaf", "Star", "Ribbon", "Heart", "Wreath", "Dried Flower", "Monogram", "Sun", "Moon", "Honeycomb"],
+      "labels": ["Handmade with Love {e}", "Pure {e} · Small Batch", "Artisan {e}", "Naturally {e}", "Handcrafted {e}"]
+    }
+  }
+}

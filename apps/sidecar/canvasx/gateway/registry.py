@@ -195,9 +195,11 @@ class OpenAIImageAdapter(ModelAdapter):
                     return GatewayResult(False, error=str(data.get("error", data))[:500], raw=data)
                 items = data.get("data") or []
                 u = data.get("usage") or {}
+                pt = int(u.get("prompt_tokens", u.get("input_tokens", 0)) or 0)
+                ct = int(u.get("completion_tokens", u.get("output_tokens", 0)) or 0)
                 return GatewayResult(
                     True, data=items, raw=data,
-                    usage=Usage(images=len(items), raw=u),
+                    usage=Usage(pt, ct, images=len(items), raw=u),
                 )
         except Exception as exc:
             return GatewayResult(False, error=f"{type(exc).__name__}: {exc}")

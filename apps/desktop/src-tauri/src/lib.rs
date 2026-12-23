@@ -396,6 +396,55 @@ fn cx_export_file(name: String, content_base64: String) -> Result<String, String
 }
 
 #[tauri::command]
+fn cx_write_file(path: String, content_base64: String) -> Result<String, String> {
+    // 导出 ZIP：写入用户在保存对话框里选择的自定义路径
+    let bytes = b64decode(&content_base64)?;
+    let target = std::path::PathBuf::from(&path);
+    if let Some(parent) = target.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+    }
+    std::fs::write(&target, &bytes).map_err(|e| e.to_string())?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+#[derive(serde::Deserialize)]
+struct ExportFolderFile {
+    name: String,
+    base64: String,
+}
+
+fn safe_child_name(name: &str) -> Result<String, String> {
+    let n = name.trim();
+    if n.is_empty()
+        || n == "."
+        || n == ".."
+        || n.contains('/')
+        || n.contains('\\')
+        || n.contains(':')
+        || n.contains("..")
+    {
+        return Err("非法文件名".to_string());
+    }
+    Ok(n.to_string())
+}
+
+#[tauri::command]
+fn cx_export_folder(dir: String, folder_name: String, files: Vec<ExportFolderFile>) -> Result<String, String> {
+    // 导出文件夹：在用户选择的目录下创建带日期的子文件夹并逐张写入
+    let folder = safe_child_name(&folder_name)?;
+    let base = std::path::PathBuf::from(&dir).join(&folder);
+    std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
+    for f in files {
+        let name = safe_child_name(&f.name)?;
+        let bytes = b64decode(&f.base64)?;
+        std::fs::write(base.join(&name), &bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(base.to_string_lossy().to_string())
+}
+
+#[tauri::command]
 fn cx_opened() -> bool {
     PORT.load(Ordering::SeqCst) != 0
 }
@@ -486,7 +535,8 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
-            cx_boot, cx_call, cx_chat_stream, cx_chat_stop, cx_opened, cx_export_file, cx_read_file, open_external
+            cx_boot, cx_call, cx_chat_stream, cx_chat_stop, cx_opened, cx_export_file, cx_write_file,
+            cx_export_folder, cx_read_file, open_external
         ])
         .run(tauri::generate_context!());
 

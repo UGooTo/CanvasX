@@ -1,0 +1,14 @@
+{
+  "motifs": [
+    {"id": "ornament", "name": "欧式花纹", "prompt": "European vintage filigree and damask scrollwork"},
+    {"id": "scepter", "name": "权杖", "prompt": "ornate royal scepter emblem"},
+    {"id": "bird", "name": "飞鸟", "prompt": "graceful songbird illustration"},
+    {"id": "crown", "name": "皇冠", "prompt": "vintage royal crown"},
+    {"id": "laurel", "name": "月桂叶", "prompt": "classic laurel wreath"},
+    {"id": "shield", "name": "盾徽", "prompt": "heraldic shield crest"},
+    {"id": "vine", "name": "藤蔓", "prompt": "delicate botanical vine tendrils"},
+    {"id": "star", "name": "星芒", "prompt": "celestial stars and sparkles"},
+    {"id": "sun", "name": "太阳纹", "prompt": "antique sunburst rays"},
+    {"id": "feather", "name": "羽饰", "prompt": "decorative feather plume"}
+  ]
+}

@@ -677,6 +677,32 @@ async def asset_data(asset_id: str, user: UserCtx = Depends(current_user)):
     return {"mime": mime, "base64": _b64.b64encode(p.read_bytes()).decode()}
 
 
+@router.get("/assets/{asset_id}/thumb")
+async def asset_thumb(asset_id: str, size: int = 256, user: UserCtx = Depends(current_user)):
+    """缩略图（磁盘缓存 PNG），供标贴/红绿书等图片网格快速加载；原图仍走 /data。"""
+    row = fetchone("SELECT * FROM assets WHERE id=?", (asset_id,))
+    if not row:
+        raise HTTPException(404, "素材不存在")
+    from pathlib import Path
+    p = Path(row["path"])
+    if not p.exists():
+        raise HTTPException(404, "文件已丢失")
+    size = max(64, min(512, int(size)))
+    try:
+        s = get_settings()
+        cache_dir = s.data_dir / "thumbs"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        cache = cache_dir / f"{asset_id}_{size}.png"
+        if cache.exists():
+            return {"mime": "image/png", "base64": _b64.b64encode(cache.read_bytes()).decode()}
+        from ..label.media import make_thumb
+        thumb, mime = make_thumb(p.read_bytes(), size)
+        cache.write_bytes(thumb)
+        return {"mime": mime, "base64": _b64.b64encode(thumb).decode()}
+    except Exception:
+        return await asset_data(asset_id, user)
+
+
 @router.delete("/assets/{asset_id}")
 async def delete_asset(asset_id: str, user: UserCtx = Depends(current_user)):
     row = fetchone("SELECT * FROM assets WHERE id=?", (asset_id,))

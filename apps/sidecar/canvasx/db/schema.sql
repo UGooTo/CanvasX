@@ -379,3 +379,81 @@ CREATE TABLE IF NOT EXISTS redbook_events (
 );
 CREATE INDEX IF NOT EXISTS idx_rb_events_session ON redbook_events(session_id, created_at);
 
+-- 标贴套图工作台（docs/16）：参考图 → 标贴设计稿变体 → 选稿 → 白底图 + 场景套图
+CREATE TABLE IF NOT EXISTS label_jobs (
+  id TEXT PRIMARY KEY,
+  user_sub TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  topic TEXT NOT NULL DEFAULT '',
+  prompt_extra TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'other',
+  language TEXT NOT NULL DEFAULT 'en',
+  shape TEXT NOT NULL DEFAULT 'round',
+  design_count INTEGER NOT NULL DEFAULT 10,
+  scene_count INTEGER NOT NULL DEFAULT 5,
+  output_size TEXT NOT NULL DEFAULT '1600x1600',
+  motifs_json TEXT NOT NULL DEFAULT '[]',
+  scene_prompt TEXT NOT NULL DEFAULT '',
+  apply_scene TEXT NOT NULL DEFAULT '',
+  scene_guide_json TEXT NOT NULL DEFAULT '{}',
+  reference_asset_ids_json TEXT NOT NULL DEFAULT '[]',
+  style_summary TEXT NOT NULL DEFAULT '',
+  avoid_style_json TEXT NOT NULL DEFAULT '{}',
+  stage TEXT NOT NULL DEFAULT 'designing',      -- designing|review|rendering|completed|failed|cancelled
+  status TEXT NOT NULL DEFAULT 'running',
+  error TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_label_jobs_user ON label_jobs(user_sub, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS label_designs (
+  id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL REFERENCES label_jobs(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  spec_json TEXT NOT NULL DEFAULT '{}',
+  prompt TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',       -- pending|generating|ok|failed
+  asset_id TEXT NOT NULL DEFAULT '',
+  master_asset_id TEXT NOT NULL DEFAULT '',
+  selected INTEGER NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  qa_json TEXT NOT NULL DEFAULT '{}',
+  usage_json TEXT NOT NULL DEFAULT '{}',
+  error TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_label_designs_job ON label_designs(job_id, idx);
+
+CREATE TABLE IF NOT EXISTS label_images (
+  id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL REFERENCES label_jobs(id) ON DELETE CASCADE,
+  design_id TEXT NOT NULL REFERENCES label_designs(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'scene',           -- white|scene
+  scene_key TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL DEFAULT '',
+  prompt TEXT NOT NULL DEFAULT '',
+  meta_json TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'pending',       -- pending|generating|qa|ok|failed
+  asset_id TEXT NOT NULL DEFAULT '',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  qa_json TEXT NOT NULL DEFAULT '{}',
+  usage_json TEXT NOT NULL DEFAULT '{}',
+  error TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_label_images_design ON label_images(design_id, idx);
+
+CREATE TABLE IF NOT EXISTS label_events (
+  id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL,
+  design_id TEXT NOT NULL DEFAULT '',
+  idx INTEGER NOT NULL DEFAULT -1,
+  event TEXT NOT NULL,
+  data_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_label_events_job ON label_events(job_id, created_at);
+

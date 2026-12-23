@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
+import LabelBoard from '../label/LabelBoard'
 import type { AppConfig, BatchDetail, ModelInfo, Preset, Template } from '../types'
 
 function renderTpl(tpl: string, vars: Record<string, string>): string {
@@ -8,7 +9,82 @@ function renderTpl(tpl: string, vars: Record<string, string>): string {
 
 const count = (t: string) => t.split('\n').filter(s => s.trim()).length
 
-export default function BatchBoard({ config, keyReady, onNeedKey }: {
+function IconGrid() {
+  return (
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="7.5" height="7.5" rx="2" />
+      <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" />
+      <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
+      <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" />
+    </svg>
+  )
+}
+
+function IconSticker() {
+  return (
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20.5 12a8.5 8.5 0 1 1-8.5-8.5 8.5 8.5 0 0 1 8.5 8.5Z" />
+      <path d="M20.5 12h-4.2a4.3 4.3 0 0 1-4.3-4.3V3.5" />
+    </svg>
+  )
+}
+
+type BatchMode = 'general' | 'label'
+
+/* 工作区（二级导航）配置：后续新增功能只需在此数组追加一项 */
+const WORKSPACE_TABS = [
+  { id: 'general' as BatchMode, label: '电商批量图', desc: '平台规格 × SKU 批量出图', Icon: IconGrid },
+  { id: 'label' as BatchMode, label: '贴纸图定制', desc: '设计稿变体 → 白底 + 场景套图', Icon: IconSticker },
+]
+
+/** 批量任务台：工作区二级导航（电商批量图 / 贴纸图定制，可扩展）。 */
+export default function BatchBoard(props: { config: AppConfig | null; keyReady: boolean; onNeedKey: () => void }) {
+  const [mode, setMode] = useState<BatchMode>(() => {
+    try { return localStorage.getItem('canvasx.batch.mode') === 'label' ? 'label' : 'general' } catch { return 'general' }
+  })
+  const switchMode = (m: BatchMode) => {
+    setMode(m)
+    try { localStorage.setItem('canvasx.batch.mode', m) } catch { /* ignore */ }
+  }
+  return (
+    <div className="batch-shell">
+      <div className="ws-bar" role="tablist" aria-label="批量任务台工作区">
+        <div className="ws-head">
+          <span className="ws-head-kicker">WORKSPACE</span>
+          <span className="ws-head-title">工作区</span>
+        </div>
+        <span className="ws-sep" aria-hidden="true" />
+        <div className="ws-tabs">
+          {WORKSPACE_TABS.map(tab => {
+            const TabIcon = tab.Icon
+            const active = mode === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`ws-tab ${active ? 'on' : ''}`}
+                onClick={() => switchMode(tab.id)}
+              >
+                <span className="ws-tab-ico"><TabIcon /></span>
+                <span className="ws-tab-copy">
+                  <b>{tab.label}</b>
+                  <small>{tab.desc}</small>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="batch-body">
+        {mode === 'label' ? <LabelBoard /> : <GeneralBatch {...props} />}
+      </div>
+    </div>
+  )
+}
+
+function GeneralBatch({ config, keyReady, onNeedKey }: {
   config: AppConfig | null
   keyReady: boolean
   onNeedKey: () => void

@@ -55,7 +55,7 @@ export function PlusMenu({
     <div className="plus-mask" onClick={onClose}>
       <div className="plus-menu" onClick={e => e.stopPropagation()}>
         <button className="plus-item" onClick={() => { onAddFile(); onClose() }}>
-          <span className="ico">📎</span><span className="plus-label">添加文件</span>
+          <span className="ico">📎</span><span className="plus-label">添加本地文件</span>
         </button>
         <button className="plus-item" onClick={() => { onAddFolder(); onClose() }}>
           <span className="ico">📁</span><span className="plus-label">选择本地文件夹</span>

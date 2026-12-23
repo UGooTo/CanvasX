@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "presets": {
+    "spice": [
+      {
+        "key": "kitchen_glass_jar",
+        "name": "厨房玻璃香料罐",
+        "scene": "明亮的现代厨房台面，晨光从侧面窗户照入，背景虚化",
+        "product": "透明玻璃香料罐，软木盖，罐内装有对应香料",
+        "placement": "圆形牛皮纸标贴贴在罐身正面中央，贴合玻璃圆柱曲面",
+        "props": ["木质砧板", "散落的八角与肉桂棒", "亚麻餐布"],
+        "lighting": "柔和自然侧光，轻微高光与接触阴影",
+        "palette": ["#F7F3EA", "#C9A66B", "#B23A2E"],
+        "camera": "50mm 平视微俯，浅景深，产品占画面 65%",
+        "reason": "香料标贴与厨房罐装调料天然匹配"
+      },
+      {
+        "key": "pantry_rack",
+        "name": "木质调料架收纳",
+        "scene": "乡村风格厨房一角，木质调料架陈列整排香料罐",
+        "product": "一排贴好标贴的玻璃香料罐放在双层木质调料架上",
+        "placement": "主视角香料罐正面标贴清晰可见，其余罐子标贴略带景深虚化",
+        "props": ["木质调料架", "干香草束", "陶土小碗"],
+        "lighting": "温暖室内光，柔和阴影",
+        "palette": ["#EFE6D6", "#8B6F47", "#6E8B5A"],
+        "camera": "35mm 平视，环境交代充分，主体占画面 55%",
+        "reason": "展示整套香料罐的收藏感与陈列效果"
+      },
+      {
+        "key": "gift_box",
+        "name": "香料礼盒",
+        "scene": "米白桌面上的手工礼盒，旁边放着牛皮纸礼袋与麻绳",
+        "product": "牛皮纸礼盒中整齐摆放 3 罐香料，礼盒正面贴同款标贴",
+        "placement": "礼盒正面居中贴一枚圆形标贴，罐身也各贴一枚",
+        "props": ["牛皮纸礼盒", "麻绳蝴蝶结", "干花", "手写卡片"],
+        "lighting": "柔和顶光 + 侧补光，高级礼赠氛围",
+        "palette": ["#F4EBDD", "#B08968", "#7F5539"],
+        "camera": "45° 俯拍，礼盒占画面 70%",
+        "reason": "证明标贴用于礼盒/礼品包装的溢价感"
+      },
+      {
+        "key": "cookbook_table",
+        "name": "食谱书与餐桌",
+        "scene": "温暖餐厅桌面，翻开一本精装食谱书，旁边是香料碟与橄榄油瓶",
+        "product": "精装食谱书封面贴同款圆形标贴，旁边香料碟贴小号标贴",
+        "placement": "标贴贴在书封面右上区域，平整贴合纸面",
+        "props": ["精装食谱书", "陶瓷香料碟", "橄榄油瓶", "迷迭香枝"],
+        "lighting": "午后窗光，温暖舒适",
+        "palette": ["#F5EEE2", "#A44A3F", "#3F6C51"],
+        "camera": "50mm 平视微俯，生活方式氛围，主体占画面 60%",
+        "reason": "客厅/书房书本载体，延伸标贴使用场景"
+      },
+      {
+        "key": "market_stall",
+        "name": "周末市集摊位",
+        "scene": "户外农夫市集摊位，木质陈列台与牛皮纸袋，自然日光",
+        "product": "市集摊位上的香料玻璃罐与牛皮纸包装袋，均贴同款标贴",
+        "placement": "前排玻璃罐标贴清晰，纸袋正面贴大号标贴",
+        "props": ["木质陈列箱", "牛皮纸袋", "麻布", "小串灯"],
+        "lighting": "自然日光，轻微逆光轮廓",
+        "palette": ["#E9D8B4", "#6B4F35", "#4F772D"],
+        "camera": "35mm 环境人像视角，主体占画面 50–60%",
+        "reason": "零售/市集氛围，突出手工与在地感"
+      }
+    ],
+    "coffee_tea": [
+      {
+        "key": "kitchen_canister", "name": "厨房咖啡豆罐", "scene": "明亮厨房台面，晨光，背景虚化", "product": "透明玻璃咖啡豆密封罐，木盖，内装咖啡豆", "placement": "圆形标贴贴在罐身正面中央", "props": ["手摇磨豆机", "散落咖啡豆", "亚麻布"], "lighting": "柔和侧光", "palette": ["#F3EADF", "#6F4E37", "#C8A27A"], "camera": "50mm 平视浅景深", "reason": "咖啡豆罐是最直接的使用场景"
+      },
+      {
+        "key": "tea_tin_shelf", "name": "茶叶罐与木架", "scene": "木质茶架，午后斜光，旁边有茶壶与茶杯", "product": "马口铁茶叶罐，罐身贴圆形标贴", "placement": "标贴贴在茶叶罐正面，贴合金属曲面", "props": ["紫砂茶壶", "陶瓷茶杯", "干茶叶"], "lighting": "柔和自然光", "palette": ["#EFE5D8", "#3E5C4B", "#B08968"], "camera": "45° 微俯，主体占画面 65%", "reason": "茶罐礼盒陈列展示"
+      },
+      {
+        "key": "gift_set", "name": "咖啡茶饮礼盒", "scene": "米白桌面上的开盖礼盒，内衬纸丝", "product": "礼盒内两罐咖啡/茶，盒盖正面贴标贴", "placement": "标贴贴在盒盖正中及罐身正面", "props": ["礼盒", "麻绳", "干橙片", "卡片"], "lighting": "柔和棚拍光", "palette": ["#F7F1E8", "#A97142", "#D4A373"], "camera": "45° 俯拍", "reason": "礼品包装溢价"
+      },
+      {
+        "key": "cafe_table", "name": "咖啡馆桌面", "scene": "咖啡馆窗边木桌，拿铁与可颂，阳光斑驳", "product": "随行咖啡杯/小包装茶包袋贴标贴", "placement": "标贴贴在杯身或包装袋正面", "props": ["拿铁", "可颂", "报纸", "小绿植"], "lighting": "窗边自然光", "palette": ["#F2E8D5", "#8A5A44", "#7A9E7E"], "camera": "50mm 生活方式视角", "reason": "品类使用氛围"
+      },
+      {
+        "key": "tea_gift_bag", "name": "牛皮纸礼袋", "scene": "书房桌面，牛皮纸礼袋与茶杯", "product": "牛皮纸手提礼袋，贴大号标贴", "placement": "标贴贴在纸袋正面居中", "props": ["牛皮纸袋", "茶杯", "书", "干花"], "lighting": "温暖侧光", "palette": ["#EDE0CC", "#6F4E37", "#2F4F3A"], "camera": "平视，主体占画面 65%", "reason": "包装袋应用"
+      }
+    ],
+    "bakery": [
+      {
+        "key": "bakery_box", "name": "烘焙打包盒", "scene": "面包店木质台面，暖黄灯光，背景有面包篮", "product": "牛皮纸烘焙打包盒，透明开窗，盒面贴圆形标贴", "placement": "标贴贴在盒盖正面中央", "props": ["面包篮", "麻绳", "小麦穗"], "lighting": "暖色棚拍光", "palette": ["#F6E7D3", "#D4A373", "#8B5E3C"], "camera": "45° 俯拍", "reason": "烘焙盒是核心包装"
+      },
+      {
+        "key": "cookie_jar", "name": "饼干玻璃罐", "scene": "家庭厨房台面，阳光，旁边有牛奶杯", "product": "透明玻璃饼干罐，木盖，内装曲奇", "placement": "标贴贴在罐身正面", "props": ["曲奇", "牛奶杯", "格纹餐布"], "lighting": "柔和晨光", "palette": ["#FBF3E4", "#C98A5B", "#6D4C41"], "camera": "50mm 浅景深", "reason": "罐装烘焙品"
+      },
+      {
+        "key": "cake_plate", "name": "蛋糕包装与餐盘", "scene": "下午茶餐桌，蕾丝桌布，蛋糕与茶具", "product": "蛋糕打包盒或纸袋贴标贴", "placement": "标贴贴在包装正面", "props": ["蛋糕", "瓷盘", "红茶", "鲜花"], "lighting": "柔和自然光", "palette": ["#FFF5EC", "#E8B4B8", "#B56576"], "camera": "45° 微俯", "reason": "下午茶氛围"
+      },
+      {
+        "key": "gift_backery_bag", "name": "烘焙礼品袋", "scene": "玄关桌面，牛皮纸礼袋配丝带", "product": "牛皮纸手提袋 + 蝴蝶结", "placement": "标贴贴于袋身正面", "props": ["礼袋", "丝带", "干花", "卡片"], "lighting": "温暖柔光", "palette": ["#F3E5D0", "#B08968", "#BC6C25"], "camera": "平视", "reason": "礼赠场景"
+      },
+      {
+        "key": "kitchen_loaf", "name": "厨房吐司与面包板", "scene": "乡村厨房木案板，刚出炉吐司", "product": "面包包装纸袋/吐司袋封口贴标贴", "placement": "标贴贴在纸袋中央或封口处", "props": ["木案板", "吐司", "面粉", "黄油"], "lighting": "晨间窗光", "palette": ["#F7EBDD", "#A97142", "#6B4F35"], "camera": "35mm 环境视角", "reason": "日常使用场景"
+      }
+    ],
+    "skincare": [
+      {
+        "key": "vanity_bottle", "name": "洗漱台面霜瓶", "scene": "干净明亮的浴室洗漱台，大理石台面，镜前柔光", "product": "磨砂玻璃面霜瓶或精华瓶，白色瓶盖", "placement": "圆形标贴贴在瓶身正面中央", "props": ["玻璃托盘", "毛巾", "小绿植"], "lighting": "柔和镜前光", "palette": ["#F4F1EC", "#D8C3A5", "#6B8F71"], "camera": "50mm 平视浅景深", "reason": "护肤品核心使用场景"
+      },
+      {
+        "key": "vanity_tray", "name": "梳妆台陈列", "scene": "卧室梳妆台，亚克力收纳架，晨光", "product": "多支护肤品瓶子与罐子，均贴标贴", "placement": "主瓶正面标贴清晰，其余略虚化", "props": ["亚克力收纳架", "化妆刷", "干花", "珍珠项链"], "lighting": "柔和窗光", "palette": ["#F8F1F1", "#E8C4C4", "#A3B18A"], "camera": "35mm 生活方式", "reason": "整套产品陈列"
+      },
+      {
+        "key": "gift_skincare", "name": "护肤礼盒", "scene": "米白桌面，礼盒打开，丝带与干花", "product": "护肤品礼盒与瓶身贴同款标贴", "placement": "礼盒正面与瓶身各贴一枚", "props": ["礼盒", "丝带", "干花", "卡片"], "lighting": "柔和棚拍光", "palette": ["#FBF6F0", "#D4A5A5", "#7F5539"], "camera": "45° 俯拍", "reason": "礼品套装场景"
+      },
+      {
+        "key": "spa_bath", "name": "浴室香氛氛围", "scene": "温暖浴室，蜡烛、浴盐与毛巾", "product": "护肤油/磨砂膏瓶贴标贴", "placement": "标贴贴在瓶身正面", "props": ["蜡烛", "浴盐", "毛巾", "尤加利叶"], "lighting": "暖色低照度", "palette": ["#F1E6DA", "#B8A58A", "#5E7A64"], "camera": "50mm 浅景深", "reason": "氛围与放松感"
+      },
+      {
+        "key": "travel_pouch", "name": "旅行洗漱包", "scene": "旅行箱上或酒店洗手台，帆布洗漱包", "product": "帆布洗漱包与分装瓶贴标贴", "placement": "分装瓶正面贴标贴，洗漱包贴大号标贴", "props": ["帆布包", "旅行箱", "护照", "太阳镜"], "lighting": "明亮自然光", "palette": ["#F5F0E8", "#C9B79C", "#6C8EAD"], "camera": "45° 俯拍", "reason": "旅行便携场景"
+      }
+    ],
+    "candle": [
+      {
+        "key": "living_room_candle", "name": "客厅香薰蜡烛", "scene": "温馨客厅茶几，打开的香薰蜡烛，毛毯与干花", "product": "磨砂玻璃香薰蜡烛杯，木盖", "placement": "圆形标贴贴在杯身正面中央", "props": ["干花", "毛毯", "旧书", "火柴盒"], "lighting": "傍晚暖光 + 烛光", "palette": ["#F3E7D9", "#B08968", "#6B4F35"], "camera": "50mm 平视浅景深", "reason": "香薰蜡烛核心场景"
+      },
+      {
+        "key": "bedside_table", "name": "卧室床头", "scene": "卧室床头柜，柔和台灯，手机与书", "product": "香薰蜡烛杯贴标贴", "placement": "标贴贴在杯身正面", "props": ["台灯", "书", "眼镜", "小闹钟"], "lighting": "暖黄台灯光", "palette": ["#EFE3D2", "#A98467", "#4A4E69"], "camera": "平视，产品占画面 60%", "reason": "睡前氛围"
+      },
+      {
+        "key": "gift_candle_set", "name": "香薰礼盒", "scene": "米白桌面，礼盒内两杯蜡烛，丝带", "product": "香薰礼盒 + 蜡烛杯", "placement": "礼盒与杯身各贴标贴", "props": ["礼盒", "丝带", "干橙片", "卡片"], "lighting": "柔和棚拍光", "palette": ["#FBF3E8", "#C9A66B", "#8B5E3C"], "camera": "45° 俯拍", "reason": "礼品场景"
+      },
+      {
+        "key": "bathroom_candle", "name": "浴室泡澡氛围", "scene": "浴室浴缸边，泡沫与毛巾", "product": "香薰蜡烛与浴盐罐贴标贴", "placement": "标贴贴在罐身正面", "props": ["浴盐罐", "毛巾", "沐浴球", "绿植"], "lighting": "暖光朦胧", "palette": ["#F6EFE7", "#C8B6A6", "#7F917F"], "camera": "50mm 浅景深", "reason": "用途延伸"
+      },
+      {
+        "key": "yoga_corner", "name": "瑜伽冥想角", "scene": "木地板瑜伽垫角，植物与香薰", "product": "香薰蜡烛杯贴标贴", "placement": "标贴贴在杯身正面", "props": ["瑜伽垫", "绿植", "冥想铃", "亚麻靠垫"], "lighting": "自然晨光", "palette": ["#F0EADF", "#9CAF88", "#B08968"], "camera": "35mm 环境视角", "reason": "生活方式延伸"
+      }
+    ],
+    "stationery": [
+      {
+        "key": "notebook_cover", "name": "手账本封面", "scene": "书房木桌，翻开的笔记本与钢笔，暖光", "product": "牛皮纸/布面手账本", "placement": "圆形标贴贴在封面中央偏下或右上角", "props": ["钢笔", "墨水瓶", "干花", "胶带"], "lighting": "温暖台灯光", "palette": ["#F1E7D6", "#8B5E3C", "#3F6C51"], "camera": "45° 俯拍", "reason": "文具标贴核心载体"
+      },
+      {
+        "key": "desk_organizer", "name": "书桌收纳", "scene": "整洁书桌，笔筒、便签与笔记本", "product": "收纳盒/笔筒/便签本贴标贴", "placement": "标贴贴在收纳盒正面", "props": ["笔筒", "便签", "台灯", "小绿植"], "lighting": "自然窗光", "palette": ["#F6F1E7", "#A97142", "#6C8EAD"], "camera": "35mm 平视", "reason": "桌面陈列"
+      },
+      {
+        "key": "gift_stationery", "name": "文具礼品套装", "scene": "米白桌面，礼盒内笔记本、胶带与贴纸", "product": "文具礼盒与笔记本贴同款标贴", "placement": "礼盒正面与笔记本封面各贴一枚", "props": ["礼盒", "纸胶带", "书签", "卡片"], "lighting": "柔和棚拍光", "palette": ["#FAF3E8", "#D4A373", "#6B705C"], "camera": "45° 俯拍", "reason": "礼盒套装"
+      },
+      {
+        "key": "reading_nook", "name": "阅读角书本", "scene": "客厅沙发旁，书本与毛毯、咖啡杯", "product": "精装书封面或书签贴标贴", "placement": "标贴贴在书封面", "props": ["书本", "咖啡杯", "毛毯", "眼镜"], "lighting": "温暖午后光", "palette": ["#F2E8D8", "#9C6644", "#588157"], "camera": "50mm 浅景深", "reason": "生活方式载体"
+      },
+      {
+        "key": "wrapping_paper", "name": "礼物包装纸", "scene": "桌面包装礼物，牛皮纸与细绳", "product": "牛皮纸礼物包装，封口贴标贴", "placement": "标贴贴在礼物包装正面或封口处", "props": ["包装纸", "细绳", "干花", "剪刀"], "lighting": "柔和自然光", "palette": ["#F3E9DA", "#B08968", "#7F5539"], "camera": "45° 俯拍", "reason": "包装封口应用"
+      }
+    ],
+    "gift": [
+      {
+        "key": "gift_box_open", "name": "手工礼品盒", "scene": "米白桌面，开盖礼盒，纸丝与丝带", "product": "牛皮纸礼盒 + 手工香皂/蜡烛/蜂蜜", "placement": "盒盖正面与内含物品各贴标贴", "props": ["礼盒", "丝带", "干花", "手写卡片"], "lighting": "柔和棚拍光", "palette": ["#F8F1E7", "#C9A66B", "#8B5E3C"], "camera": "45° 俯拍", "reason": "礼品核心场景"
+      },
+      {
+        "key": "honey_jar", "name": "厨房蜂蜜罐", "scene": "厨房木桌，蜂蜜罐与面包", "product": "玻璃蜂蜜罐，布盖麻绳", "placement": "圆形标贴贴在罐身正面", "props": ["蜂蜜搅拌棒", "吐司", "亚麻布"], "lighting": "温暖自然光", "palette": ["#FBF0D9", "#D4A017", "#8B5E3C"], "camera": "50mm 浅景深", "reason": "手工食品包装"
+      },
+      {
+        "key": "soap_bar", "name": "手工香皂包装", "scene": "浴室或手工市集台面，牛皮纸包装香皂", "product": "牛皮纸包手工皂，麻绳捆扎", "placement": "标贴贴在包装正面", "props": ["手工皂", "麻绳", "干花", "木托盘"], "lighting": "柔和侧光", "palette": ["#F5EFE3", "#C2A878", "#6B8F71"], "camera": "45° 俯拍", "reason": "手工制品包装"
+      },
+      {
+        "key": "gift_bag", "name": "牛皮纸礼品袋", "scene": "玄关桌面，牛皮纸手提袋与贺卡", "product": "牛皮纸手提袋贴大号标贴", "placement": "标贴贴在纸袋正面居中", "props": ["牛皮纸袋", "贺卡", "丝带", "干花"], "lighting": "温暖柔光", "palette": ["#EFE3CF", "#B08968", "#7F5539"], "camera": "平视", "reason": "伴手礼包装"
+      },
+      {
+        "key": "market_table", "name": "手工市集摊位", "scene": "周末市集木摊，手作商品陈列", "product": "摊位上的手工皂、蜡烛、蜂蜜罐均贴标贴", "placement": "前排商品标贴清晰", "props": ["木箱", "小灯串", "麻布", "价格牌"], "lighting": "自然日光", "palette": ["#F1E4CC", "#8B6F47", "#5B7B5A"], "camera": "35mm 环境视角", "reason": "零售与市集氛围"
+      }
+    ],
+    "other": [
+      {
+        "key": "kitchen_jar", "name": "厨房玻璃罐", "scene": "明亮厨房台面，自然晨光", "product": "透明玻璃密封罐，木盖", "placement": "圆形标贴贴在罐身正面中央", "props": ["木质砧板", "亚麻布", "干花"], "lighting": "柔和侧光", "palette": ["#F7F3EA", "#C9A66B", "#7F5539"], "camera": "50mm 浅景深", "reason": "通用容器载体"
+      },
+      {
+        "key": "notebook", "name": "书本/笔记本", "scene": "书房木桌，笔记本与钢笔", "product": "牛皮纸封面笔记本", "placement": "标贴贴在封面中央", "props": ["钢笔", "书签", "干花"], "lighting": "温暖柔光", "palette": ["#F4EBDD", "#A97142", "#3F6C51"], "camera": "45° 俯拍", "reason": "纸品载体"
+      },
+      {
+        "key": "gift_box", "name": "牛皮纸礼盒", "scene": "米白桌面上的礼盒，丝带与干花", "product": "牛皮纸礼盒", "placement": "标贴贴在盒盖正中", "props": ["丝带", "干花", "卡片"], "lighting": "柔和棚拍光", "palette": ["#FBF3E8", "#C9A66B", "#8B5E3C"], "camera": "45° 俯拍", "reason": "礼品包装"
+      },
+      {
+        "key": "bottle", "name": "玻璃瓶/瓶罐", "scene": "窗边木桌，玻璃瓶与绿植", "product": "透明或磨砂玻璃瓶", "placement": "标贴贴在瓶身正面", "props": ["绿植", "木托盘", "书"], "lighting": "窗边自然光", "palette": ["#F4F1E8", "#A3B18A", "#6B705C"], "camera": "50mm 浅景深", "reason": "通用瓶罐载体"
+      },
+      {
+        "key": "shelf", "name": "店铺陈列架", "scene": "温馨小店木质陈列架，暖光", "product": "货架上多件贴好标贴的手工商品", "placement": "主商品标贴正面清晰", "props": ["木架", "小灯", "麻布", "价格牌"], "lighting": "温暖室内光", "palette": ["#F0E4D2", "#8B6F47", "#4F772D"], "camera": "35mm 环境视角", "reason": "零售陈列"
+      }
+    ]
+  }
+}

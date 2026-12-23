@@ -11,7 +11,7 @@ const DEFAULT_MODELS = {
   vision: 'wan3.0-video',
 } as const
 
-type Tab = 'api' | 'more' | 'account'
+type Tab = 'api' | 'more' | 'account' | 'vip'
 
 export default function SettingsPanel({ me, config, lang, theme, onLang, onTheme, onChanged }: {
   me: Me | null
@@ -29,11 +29,13 @@ export default function SettingsPanel({ me, config, lang, theme, onLang, onTheme
         <button className={`stab ${tab === 'api' ? 'on' : ''}`} onClick={() => setTab('api')}>API 设置</button>
         <button className={`stab ${tab === 'more' ? 'on' : ''}`} onClick={() => setTab('more')}>更多设置</button>
         <button className={`stab ${tab === 'account' ? 'on' : ''}`} onClick={() => setTab('account')}>账号</button>
+        <button className={`stab ${tab === 'vip' ? 'on' : ''}`} onClick={() => setTab('vip')}>VIP 与积分</button>
       </div>
       <div className="settings-body">
         {tab === 'api' && <ApiTab config={config} onChanged={onChanged} />}
         {tab === 'more' && <MoreTab lang={lang} theme={theme} onLang={onLang} onTheme={onTheme} />}
         {tab === 'account' && <AccountTab me={me} config={config} onChanged={onChanged} />}
+        {tab === 'vip' && <VipTab />}
       </div>
     </div>
   )
@@ -274,6 +276,16 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
         </div>
       )}
     </div>
+  )
+}
+
+/* ── VIP 与积分（从主导航移入设置，位于「账号」之后） ── */
+function VipTab() {
+  return (
+    <section className="card hero">
+      <h2>VIP 与积分</h2>
+      <p>本版本不做扣费与订阅，仅保留入口。</p>
+    </section>
   )
 }
 

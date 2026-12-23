@@ -65,7 +65,6 @@ export default function App() {
     ] },
     { title: t('group_workspace'), items: [
       { id: 'workspace-canvas', label: t('nav_ws_canvas'), ico: '⊞' },
-      { id: 'vip', label: t('nav_vip'), ico: '◈' },
     ] },
     { title: t('group_ext'), items: [{ id: 'plugins', label: t('nav_plugins'), ico: '</>' }] },
   ]
@@ -73,7 +72,7 @@ export default function App() {
   const titles: Record<Page, string> = {
     batch: t('nav_batch'), canvas: t('nav_canvas'), chat: t('nav_chat'), redbook: t('nav_redbook'), 'project-create': t('nav_create'),
     'assets-mine': t('nav_assets_mine'), 'assets-online': t('nav_assets_online'),
-    'workspace-canvas': t('nav_ws_canvas'), vip: t('nav_vip'), plugins: t('nav_plugins'),
+    'workspace-canvas': t('nav_ws_canvas'), plugins: t('nav_plugins'),
     settings: t('settings'),
   }
 
@@ -156,7 +155,6 @@ export default function App() {
               {page === 'workspace-canvas' && (
                 <TeamPage onCreateGroup={() => setPage('project-create')} onGoCanvas={() => setPage('canvas')} />
               )}
-              {page === 'vip' && <Placeholder title={t('nav_vip')} note="本版本不做扣费与订阅，仅保留入口。" />}
               {page === 'plugins' && <Plugins />}
               {page === 'project-create' && <ProjectCreate />}
             </>
@@ -166,15 +164,6 @@ export default function App() {
 
       {guideOpen && <GuideWindow key={guideNonce} onClose={() => setGuideOpen(false)} />}
     </div>
-  )
-}
-
-function Placeholder({ title, note }: { title: string; note: string }) {
-  return (
-    <section className="card hero">
-      <h2>{title}</h2>
-      <p>{note}</p>
-    </section>
   )
 }
 

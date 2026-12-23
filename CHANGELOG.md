@@ -1,5 +1,66 @@
 # Changelog
 
+## 0.1.38 (2026-12-24) — 算力透明 / 四步回退 / 双导出 / 历史标签 / 过程直播 / 自定义装饰与形状
+
+- **逐张算力消耗**：图像适配器解析上游 usage（tokens / 平台计费字段），编排器每次生图累计写入 `label_designs.usage_json` / `label_images.usage_json`（旧库自动补列）；卡片显示 `已消耗 ✧ …`（平台计费优先，其次 tokens / 次数，悬停看明细），任务头部显示累计消耗；白底主图标注「本地合成 · 不耗算力」。
+- **四步可回退**：步骤更名 **设计贴纸头图 → 选稿及套图规划 → 套图生成 → 审核导图**；顶部已完成步骤可点击回退，各页提供「← 上一步」。新增 `POST /api/label/jobs/{id}/revise` 支持回退到第一步修改输入并以原任务 ID 重新生成；`RenderIn.resetExisting` 支持修改场景设置后覆盖重绘已有套图。
+- **导出升级**：ZIP 与文件夹双导出，均弹出系统对话框自选保存路径；文件名 / 文件夹名与每张图片带日期码（`YYMMDD`，如 `261224`）；新增 `GET /jobs/{id}/export-folder` 与 Rust 命令 `cx_write_file` / `cx_export_folder`。
+- **场景 / 材料历史标签**：确认设计图页手动输入场景提示词与应用场景/材料；失焦或提交后自动记住最近文字（最多 12 条、去重、可点选免输入、右上角 × 删除、本地持久化）。
+- **过程直播**：编排器补充风格分析 / 变体规划 / 场景规划 / 后台理解 / 白底合成 / 场景生图等过程事件；前端轮询事件流展示阶段步骤 + 时间戳日志 + 动画点 + 卡片流光，避免误以为卡死。
+- **装饰元素可自定义增删 & 形状**：默认 10 个装饰元素（花纹/权杖/飞鸟/皇冠/月桂叶/盾徽/藤蔓/星芒/太阳纹/羽饰），支持输入自定义元素、单个删除、恢复默认，本地持久化；后端接受自定义元素并注入提示词；新增 **方形贴纸（备选，默认圆形）**，提示词与母版提取（方形直角透明底 / 圆形椭圆）同步适配。
+- **安装许可协议**：`icons/nsis/LICENSE.rtf` 标题 15pt、正文 12pt（初次过小后回调），安装页清晰易读。
+- **文档与测试**：`docs/13`、内嵌手册、`docs/16`、README 同步；`tests/test_label.py` 105 项通过（新增用量、回退 revise、覆盖重绘、日期导出/文件夹、方形母版、自定义装饰元素用例）。
+- **验证**：`test_label` 105 项通过；回归 `test_redbook` 58 通过；`npm --prefix apps/web run build`（tsc + vite）通过；打包 sidecar 冒烟通过（shapes 含 square、装饰元素 10、非法形状 400、方形 + 自定义元素校验、usage 列迁移）。
+- **发布构建**：`release/CanvasX_0.1.38_x64-setup.exe`（39.32 MiB，41,230,263 字节，SHA256 `bfc90677ff187ed68ca4e4f6021e3543888b1efea9be186e3e441e819f0661ae`）+ `.sig`；已推送 main、打 tag `v0.1.38` 并更新 `latest.json`。
+
+## 0.1.37 (2026-12-23) — 贴纸图定制流程升级（标准贴纸图 / 场景与载体理解 / Temu 草稿箱预留）
+
+- **界面间距**：批量任务台全宽工作区栏与下方内容区留白加大（`.batch-body` padding-top 22 → 34px；贴纸页右侧栏 sticky 偏移同步），不再贴在一起。
+- **第一步 · 标准贴纸图**
+  - 提示词强化「纯净圆形标贴 + 纯白背景、无场景/道具/阴影/样机」。
+  - 新增 `resources/label/motifs.json` 10 个欧美常用装饰元素（欧式花纹 / 权杖 / 飞鸟 / 皇冠 / 月桂叶 / 盾徽 / 藤蔓 / 星芒 / 太阳纹 / 羽饰），输入页多选按钮，写入设计图提示词前；`label_jobs.motifs_json` 持久化。
+  - 标准设计图数量改为下拉 1–10 张 + 「自定义数量…」1–100 张；旧草稿自动收敛 1–100；后端 `designCount` 校验 1–100、规划器同步 clamp。
+- **第二步 · 确认设计图与场景设置**
+  - 选稿页改为「确认用于场景」手动确认；场景数量与要求从输入页移到确认页：场景图数量下拉 3–10 张 + 自定义 1–30 张/款；新增「场景提示词」（客厅/书房/办公室…）与「应用场景 / 载体」（贴杯子/书本/信封/礼品盒/牛皮纸袋…）。
+  - 提交渲染时携带 `sceneCount/scenePrompt/applyScene` 落库（`label_jobs.scene_prompt/apply_scene`）；渲染前 `planner.plan_scene_guidance()` **静默调用当前对话模型**（沿用新对话文本模型绑定）把场景+载体整理为场景指南（`scene_guide_json`，记账不外显），再按指南规划场景并注入生图提示词（用户指定场景优先为首场景，其余补齐）。
+  - 场景规划兜底支持 >5 张：用户指定场景 + 品类预设 + 自动扩展变体（最多 30 张），不再受内置 5 场景限制；场景页/审核页展示场景要求摘要。
+- **Temu 对接预留**
+  - 新增 `label/integrations.py` 与 `POST /api/label/jobs/{id}/temu-draft`；`/api/label/meta` 返回 `integrations.temu`。
+  - 未配置网关时返回「接口已预留」提示与卖家后台地址；配置 `CANVASX_TEMU_API_URL`（可选 `CANVASX_TEMU_API_TOKEN` / `CANVASX_TEMU_MODE=api|mcp`）后可把任务与套图清单 POST 到 API / MCP 网关写入草稿箱。
+  - 审核页新增 Temu 面板：「📤 发送到 Temu 草稿箱」+ 小按钮「打开 Temu 卖家后台 ↗」（`https://seller.temu.com/`）。
+- **数据迁移**：`connection.init_db()` 为已有库自动 `ALTER TABLE label_jobs` 增补 `motifs_json/scene_prompt/apply_scene/scene_guide_json`。
+- **文档与测试**：`docs/13`（0.5、4.5、FAQ）、内嵌手册、`docs/16`、README 同步；`tests/test_label.py` 84 项全通过（含装饰元素、数量边界、自定义场景/后台理解/Temu 预留断言）。
+- **验证**：`test_label` 84 项全通过；回归 `test_redbook` 58、`test_redbook_p2` 41、`test_groundwork` 12 通过；`npm --prefix apps/web run build`（tsc + vite）通过；打包 sidecar 冒烟通过（meta motifs/limits/temu、designCount 101 与 sceneCount 31 → 422）。
+- **本地构建（未推送 GitHub / 未更新 latest.json）**：`release/CanvasX_0.1.37_x64-setup.exe`（39.30 MiB，41,212,008 字节，SHA256 `ef3589f50f82755ca91c477e7e4c42bab96c668358639d1849f0137318278bf4`）+ `.sig`。
+
+## 0.1.36 (2026-12-23) — 批量任务台工作区栏重构 + 贴纸图定制数量/新建修复 + 明亮模式聊天窗口修复
+
+- **批量任务台工作区二级栏（全新 UI）**：顶栏「批量任务台 · 本地环境就绪 · 本机模式」保持不动，下方新增全宽第二栏（左侧 `WORKSPACE / 工作区` 标识 + 卡片式标签，带图标块、主标题、说明副标题、选中态高亮与底部指示条）；原「通用批量 / 标贴套图」更名为 **「电商批量图 / 贴纸图定制」**。配置数组 `WORKSPACE_TABS` 驱动，后续新功能只需在右侧追加；选择结果持久化到 `localStorage`。
+- **贴纸图定制 · 设计稿数量 1–10 张**：原 2–20 滑杆改为 1–10 张直接点选（默认 10），底部摘要与按钮实时显示当前张数；后端 `LabelJobIn.designCount` 校验改为 `1..10`，规划器同步 clamp，旧本地草稿自动收敛到 1–10；测试补充 1 / 10 合法与 0 / 11 拒绝用例。
+- **修复贴纸图定制「＋ 新建」无反应**：原实现重新读取本地草稿导致在输入页点击看不到变化；现改为清空草稿、加载空白默认表单并提示「已新建空白任务…」，从选稿/审核页点击也会正确进入空白输入页（历史任务与「返回当前任务」不受影响）。
+- **明亮模式聊天窗口视觉修复**：`chat.css` 误用不存在的 `--card` / `--border` 变量导致回退成暗色，已统一改用 `--panel` / `--line` / `--bg`；修复 AI 气泡、输入框、工具按钮、下拉框、＋菜单/二级菜单、专家与技能徽章、错误气泡、历史抽屉在明亮主题下的对比度与悬停态；补充明亮主题专属阴影与遮罩。
+- **手册与文档**：`docs/13-操作手册.md`（及内嵌《一分钟上手指南》）同步工作区栏命名、1–10 张选择与 FAQ；`docs/16`、README 同步。
+- **验证**：`test_label` 68 项全通过；`npm --prefix apps/web run build`（tsc + vite）通过；打包 sidecar 冒烟与本地安装包 0.1.36 见下。
+- **本地构建（未推送 GitHub / 未更新 latest.json）**：`release/CanvasX_0.1.36_x64-setup.exe`（39.28 MiB，41,188,364 字节，SHA256 `c89d101e3dea461f4148abbb38fc7ca41202365f9015b395b6896322e11e1abf`）+ `CanvasX_0.1.36_x64-setup.exe.sig`；打包 sidecar 冒烟通过（health / label meta / designCount 0、11 → 422 / 1 通过校验）。
+
+## 0.1.35 (2026-12-23) — 标贴套图工作台（批量任务台 · 样式二）+ 三项交互微调
+
+- **标贴套图工作台（docs/16）**：面向不干胶圆标商家的固定流水线「参考标贴图 → N 款设计稿变体 → 选稿 → 每款 1 张白底主图 + 4–5 张场景贴图 → 审核导出」。
+  - 后端新增 4 表：`label_jobs / label_designs / label_images / label_events`；`apps/sidecar/canvasx/label/`（models / parser / prompts / store / media / planner / orchestrator）；`/api/label/*` 接口（meta、jobs CRUD、cancel、events、designs 选稿/单款重绘、render、单张重绘、ZIP export）。
+  - 变体规划：CHAT（可选 Vision 读参考图风格）+ 规则兜底；按主体元素/构图/纸张/字体轴差异化，注入同品类历史已用款名/元素避免同质化；无参考图也可生成。
+  - 设计稿生成：`UnifiedGateway(IMAGE_SYNC)` 带参考图生成，并发默认 2（`CANVASX_LABEL_CONCURRENCY`），失败隔离/取消/中断恢复；Pillow 提取圆形透明底母版（1024 PNG）。
+  - 白底主图：本地确定性合成（纯白四角、标贴居中占 78%、默认 1600×1600），**不改文字、零算力**；支持 1080/2048 与单张重绘。
+  - 场景匹配：Chat 规划 4–5 个互补场景（核心使用/收纳陈列/礼品包装/生活方式/零售季节）+ 8 品类内置场景库兜底（香料、咖啡茶饮、烘焙、护肤、香薰、文具、手工礼品、通用）；以母版为参考 AI 贴标生成；可选 Vision 质检（不通过带问题自动重绘 1 次并保留 QA 提示）。
+  - 前端：`BatchBoard` 顶部「通用批量 / 标贴套图」切换；`apps/web/src/label/*` 四阶段工作台（输入与参考图、设计稿选稿、套图进度、审核导出）+ 历史任务抽屉；灯箱、单张重绘、下载、打包 ZIP、发射画布（按款序批量投放）；新增 `GET /api/assets/{id}/thumb` 缩略图缓存供网格快速加载。
+  - 资源：`resources/label/` 5 个提示词模板 + `variant_axes.json` + `scene_presets.json`。
+- **交互微调**：
+  - 主导航移除「VIP 与积分」，移入「设置 → VIP 与积分」（位于「账号」之后）。
+  - 对话中心 ＋ 菜单「添加文件」改为「添加本地文件」。
+  - 应用默认启动窗口尺寸调整为 1680×1060。
+- **操作手册**：`docs/13` 新增 4.5 标贴套图章节并同步内嵌手册；README 同步能力/自测/版本记录。
+- **验证**：`test_label` 65 项全通过；回归 `test_redbook` 58、`test_redbook_p2` 41、`test_groundwork` 12、`test_chat_p1` 14、`test_chat_p45` 15、`test_plugins_p4` 16、`test_plugins_p5` 44；前端 `tsc --noEmit + vite build` 通过；打包 sidecar 冒烟（健康、`/api/label/meta`、无 Key 503、四张 label 表）通过。
+- **本地构建（未推送 GitHub / 未更新 latest.json）**：`release/CanvasX_0.1.35_x64-setup.exe`（39.28 MiB，41,187,261 字节，SHA256 `791d0cffc1428de60447613fbfe47493b536f5879e47e95a3cdb399f4bdc8df5`）+ `.sig`。真实生图模型 E2E 需安装后用有效 API Key 走查。
+
 ## 0.1.34 (2026-12-23) — 模型默认绑定 + 导航/对话中心体验微调
 
 - **模型列表默认绑定**：`SettingsPanel` 增加 `DEFAULT_MODELS`（对话 `deepseek-v4.1-flash-1214` / 图像 `doubao-seedream-5-5-261028` / 音视频 `wan3.0-video`）。拉取模型后若对应类别尚未绑定且目录中存在该模型，自动预选并静默保存；已有绑定保持不变，目录中不存在则留空。

@@ -57,7 +57,7 @@ export interface ApiSetting {
 export type Page =
   | 'batch' | 'canvas' | 'project-create'
   | 'assets-mine' | 'assets-online'
-  | 'workspace-canvas' | 'vip'
+  | 'workspace-canvas'
   | 'plugins'
   | 'chat'
   | 'redbook'

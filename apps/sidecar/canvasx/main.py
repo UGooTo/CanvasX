@@ -37,6 +37,12 @@ async def lifespan(app: FastAPI):
         recover_stale_sessions()
     except Exception:
         pass
+    # 标贴套图：重启后把无后台任务的 designing/rendering 任务标为可重试（docs/16）
+    try:
+        from .label.orchestrator import recover_stale_jobs
+        recover_stale_jobs()
+    except Exception:
+        pass
     # 物理清理软删除超 30 天的会话（docs/14 历史保留策略，启动时一次）
     try:
         from .api.chat import purge_old_conversations
@@ -75,4 +81,6 @@ def create_app() -> FastAPI:
     app.include_router(chat.router)
     from .api import redbook
     app.include_router(redbook.router)
+    from .api import label
+    app.include_router(label.router)
     return app

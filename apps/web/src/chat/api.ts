@@ -108,3 +108,135 @@ export const generateBatch = (cid: string, platform: string, skus: { sku: string
   api.post<{ ok: boolean; batch_id: string; total: number; error?: string }>(
     '/chat/generate-batch', { cid, platform, skus, model })
     .then(r => { if (!r.ok) throw new Error(r.error || '提交失败'); return r })
+
+/* ── 对话批量任务（docs/17）────────────────────────────── */
+export interface LabelBatchDraft {
+  designCount: number
+  sceneCount: number
+  scenePrompt: string
+  applyScene: string
+  fig3Spec: string
+  fig4Spec: string
+  categories: string[]
+  motifs: string[]
+  shape: 'round' | 'square'
+  language: 'en' | 'zh' | 'bilingual'
+  promptExtra: string
+  outputDir: string
+  concurrency: number
+  referenceAssetIds: string[]
+}
+
+export interface AutoTaskMeta {
+  categories: { id: string; name: string }[]
+  motifs: { id: string; name: string }[]
+  shapes: { id: string; name: string }[]
+  languages: { id: string; name: string }[]
+  limits?: {
+    designCount: { min: number; max: number; presets: number[] }
+    sceneCount: { min: number; max: number; presets: number[] }
+    concurrency: { min: number; max: number; presets: number[] }
+  }
+  defaultOutputDir?: string
+  note?: string
+}
+
+export interface AutoTaskModuleInfo {
+  id: string
+  name: string
+  desc: string
+  icon: string
+  supported: boolean
+  accepts: string[]
+  acceptsDesc: string
+}
+
+export interface AutoTask {
+  id: string
+  convId: string
+  moduleId: string
+  stage: 'await_file' | 'collecting' | 'confirming' | 'running' | 'done' | 'failed' | 'cancelled' | string
+  sourceAssetId: string
+  sourceName: string
+  topics: string[]
+  topicsCount: number
+  topicsPreview: string[]
+  draft: LabelBatchDraft
+  runId: string
+  createdAt: string
+  updatedAt: string
+  meta?: AutoTaskMeta
+  module?: AutoTaskModuleInfo
+  run?: { id: string; status: string; progress: { total: number } & Record<string, number> } | null
+}
+
+export interface BatchRunItem {
+  id: string
+  runId: string
+  seq: number
+  topic: string
+  status: 'pending' | 'running' | 'ok' | 'failed' | 'cancelled' | string
+  labelJobId: string
+  exportDir: string
+  imagesOk: number
+  error: string
+  attempts: number
+  startedAt: string
+  finishedAt: string
+  updatedAt: string
+}
+
+export interface BatchRun {
+  id: string
+  taskId: string
+  convId: string
+  moduleId: string
+  title: string
+  config: LabelBatchDraft
+  outputRoot: string
+  topicsTotal: number
+  status: 'running' | 'completed' | 'partial' | 'failed' | 'cancelled' | 'paused' | string
+  cancelRequested: boolean
+  createdAt: string
+  startedAt: string
+  finishedAt: string
+  updatedAt: string
+  progress: { total: number; pending: number; running: number; ok: number; failed: number; cancelled: number }
+  items: BatchRunItem[]
+  events?: { id?: number; event: string; data?: Record<string, unknown>; createdAt?: string }[]
+  usageSummary?: { calls: number; display: number }
+}
+
+export const listBatchModules = () =>
+  api.get<{ modules: AutoTaskModuleInfo[] }>('/chat/batch/modules').then(r => r.modules)
+
+export const createAutoTask = (cid: string, moduleId: string) =>
+  api.post<{ task: AutoTask; created: boolean }>('/chat/auto/tasks', { cid, moduleId })
+
+export const getActiveAutoTask = (cid: string) =>
+  api.get<{ task: AutoTask | null }>(`/chat/auto/tasks/active?cid=${encodeURIComponent(cid)}`).then(r => r.task)
+
+export const getAutoTask = (tid: string) =>
+  api.get<{ task: AutoTask }>(`/chat/auto/tasks/${encodeURIComponent(tid)}`).then(r => r.task)
+
+export const patchAutoTask = (tid: string, patch: Partial<LabelBatchDraft>) =>
+  api.patch<{ task: AutoTask }>(`/chat/auto/tasks/${encodeURIComponent(tid)}`, { patch }).then(r => r.task)
+
+export const attachAutoTaskFile = (tid: string, assetId: string) =>
+  api.post<{ task: AutoTask }>(`/chat/auto/tasks/${encodeURIComponent(tid)}/file`, { assetId }).then(r => r.task)
+
+export const confirmAutoTask = (tid: string, outputDir?: string) =>
+  api.post<{ runId: string; run: BatchRun; task: AutoTask }>(
+    `/chat/auto/tasks/${encodeURIComponent(tid)}/confirm`, outputDir ? { outputDir } : {})
+
+export const detachAutoTask = (tid: string) =>
+  api.post<{ ok: boolean }>(`/chat/auto/tasks/${encodeURIComponent(tid)}/detach`, {})
+
+export const getBatchRun = (rid: string) =>
+  api.get<{ run: BatchRun }>(`/chat/batch/runs/${encodeURIComponent(rid)}`).then(r => r.run)
+
+export const cancelBatchRun = (rid: string) =>
+  api.post<{ run: BatchRun }>(`/chat/batch/runs/${encodeURIComponent(rid)}/cancel`, {}).then(r => r.run)
+
+export const retryBatchRun = (rid: string) =>
+  api.post<{ run: BatchRun }>(`/chat/batch/runs/${encodeURIComponent(rid)}/retry`, {}).then(r => r.run)

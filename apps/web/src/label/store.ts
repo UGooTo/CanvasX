@@ -17,14 +17,16 @@ export function clearLastJobId(): void {
 }
 
 export function defaultDraft(meta: LabelMeta): LabelDraft {
+  const defaultCategory = meta.defaults.category || 'spice'
   return {
     topic: '',
     promptExtra: '',
-    category: meta.defaults.category || 'spice',
+    category: defaultCategory,
+    categories: [defaultCategory],
     language: meta.defaults.language || 'en',
-    designCount: Math.min(100, Math.max(1, meta.defaults.designCount || 10)),
+    designCount: Math.min(100, Math.max(1, meta.defaults.designCount || 1)),
     sceneCount: Math.min(30, Math.max(1, meta.defaults.sceneCount || 5)),
-    outputSize: meta.defaults.outputSize || '1600x1600',
+    outputSize: '800x800',
     motifs: [],
     shape: 'round',
     referenceAssetIds: [],
@@ -37,14 +39,22 @@ export function loadDraft(meta: LabelMeta): LabelDraft | null {
     if (!raw) return null
     const d = JSON.parse(raw) as Partial<LabelDraft>
     const base = defaultDraft(meta)
+    const validIds = new Set(meta.categories.map(c => c.id))
+    const rawCats = Array.isArray(d.categories)
+      ? d.categories.filter((x): x is string => typeof x === 'string' && !!x.trim()).map(x => x.trim().slice(0, 40))
+      : (typeof d.category === 'string' && d.category ? [d.category] : [])
+    const cats = Array.from(new Set(rawCats)).slice(0, 12)
+    const categories = cats.length ? cats : base.categories
+    const primary = categories.find(t => validIds.has(t)) || 'other'
     return {
       topic: typeof d.topic === 'string' ? d.topic : '',
       promptExtra: typeof d.promptExtra === 'string' ? d.promptExtra : '',
-      category: typeof d.category === 'string' && d.category ? d.category : base.category,
+      category: primary,
+      categories,
       language: typeof d.language === 'string' && d.language ? d.language : base.language,
       designCount: Math.min(100, Math.max(1, Number(d.designCount) || base.designCount)),
       sceneCount: Math.min(30, Math.max(1, Number(d.sceneCount) || base.sceneCount)),
-      outputSize: typeof d.outputSize === 'string' && d.outputSize ? d.outputSize : base.outputSize,
+      outputSize: '800x800',
       motifs: Array.isArray(d.motifs)
         ? Array.from(new Set(d.motifs.filter((x): x is string => typeof x === 'string' && !!x))).slice(0, 24)
         : [],
@@ -140,4 +150,49 @@ export function saveMotifLibrary(items: LabelMotifItem[]): void {
 
 export function motifToken(m: LabelMotifItem): string {
   return m.builtin ? m.id : m.name
+}
+
+
+/* ── 目标品类库（默认内置 8 类，支持多选 + 自定义增删，本地持久化） ── */
+const CATEGORY_LIB_KEY = 'canvasx.label.categoryLibrary.v1'
+
+export function defaultCategoryLibrary(meta: LabelMeta): LabelMotifItem[] {
+  return (meta.categories || []).map(c => ({ id: c.id, name: c.name, builtin: true }))
+}
+
+export function loadCategoryLibrary(meta: LabelMeta): LabelMotifItem[] {
+  try {
+    const raw = localStorage.getItem(CATEGORY_LIB_KEY)
+    if (raw !== null) {
+      const arr = JSON.parse(raw) as unknown
+      if (Array.isArray(arr)) {
+        const out: LabelMotifItem[] = []
+        const seen = new Set<string>()
+        for (const item of arr) {
+          if (!item || typeof item !== 'object') continue
+          const obj = item as { id?: unknown; name?: unknown; builtin?: unknown }
+          const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 40) : ''
+          const id = typeof obj.id === 'string' ? obj.id.trim().slice(0, 80) : ''
+          if (!name || !id || seen.has(id)) continue
+          seen.add(id)
+          out.push({ id, name, builtin: !!obj.builtin })
+        }
+        return out.slice(0, 30)
+      }
+    }
+  } catch { /* ignore */ }
+  return defaultCategoryLibrary(meta)
+}
+
+export function saveCategoryLibrary(items: LabelMotifItem[]): void {
+  try { localStorage.setItem(CATEGORY_LIB_KEY, JSON.stringify(items)) } catch { /* ignore */ }
+}
+
+export function categoryToken(m: LabelMotifItem): string {
+  return m.builtin ? m.id : m.name
+}
+
+export function categoryDisplay(tokens: string[], meta: LabelMeta): string {
+  const names = tokens.map(t => meta.categories.find(c => c.id === t)?.name || t).filter(Boolean)
+  return names.join('、') || '其它 / 通用'
 }

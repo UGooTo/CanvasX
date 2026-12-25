@@ -1,12 +1,13 @@
 """标贴套图 · 规划与质检（变体规划 / 场景匹配 / 视觉 QA），全部带规则兜底。"""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from typing import Any
 
 from ..gateway import Capability, GatewayRequest, UnifiedGateway, record_usage
-from . import media, parser, prompts
+from . import cost_policy, media, parser, prompts, store
 from .models import DesignVariant, SceneSpec
 
 logger = logging.getLogger(__name__)
@@ -71,7 +72,7 @@ async def plan_scene_guidance(job: dict[str, Any], st, user_sub: str) -> dict[st
 
 
 async def analyze_reference(st, job_id: str, user_sub: str, ref_ids: list[str]) -> str:
-    """参考图风格摘要：绑定视觉模型时看图描述，否则给数量占位。"""
+    """参考图风格摘要：1 张拼版图做一次视觉理解并持久化缓存（同参考图跨任务零算力复用）。"""
     ids = [i for i in ref_ids if i][:4]
     if not ids:
         return "无参考图（按主题与西式审美原创设计）"
@@ -79,24 +80,26 @@ async def analyze_reference(st, job_id: str, user_sub: str, ref_ids: list[str]) 
     fallback = f"用户提供了 {len(ids)} 张标贴参考图（未解析画面内容，请保持同类不干胶标贴的西式印刷风格）"
     if not vision:
         return fallback
-    images: list[str] = []
-    for aid in ids[:2]:
-        got = media.load_asset_bytes(aid)
-        if not got:
-            continue
-        raw, mime = got
-        images.append(media.make_model_data_url(raw, mime, max_side=768, max_kb=500))
-    if not images:
+    cache_key = hashlib.sha256(("|".join([vision] + ids)).encode("utf-8")).hexdigest()
+    cached = store.get_ref_summary(cache_key)
+    if cached:
+        logger.info("label reference summary cache hit job=%s", job_id)
+        return cached
+    # 多参考图先本地拼成 1 张低分辨率拼版，只发 1 张图给视觉模型
+    sheet = media.make_reference_sheet(
+        ids, max_side=cost_policy.REF_SHEET_MAX_SIDE, max_kb=cost_policy.REF_SHEET_MAX_KB,
+    )
+    if not sheet:
         return fallback
     prompt = (
-        "请用中文简洁描述这张不干胶标贴参考图的视觉风格，控制在 120 字内，包含："
-        "形状、纸张/材质、主色、构图、字体风格、主体元素、整体审美气质。不要输出其他内容。"
+        "请用中文简洁描述参考图中的不干胶标贴视觉风格（多图拼版时综合整体风格），120 字内："
+        "形状、纸张/材质、主色、构图、字体、主体元素、整体气质。只输出描述。"
     )
     messages = [{
         "role": "user",
         "content": [
             {"type": "text", "text": prompt},
-            *[{"type": "image_url", "image_url": {"url": u}} for u in images],
+            {"type": "image_url", "image_url": {"url": sheet}},
         ],
     }]
     try:
@@ -112,6 +115,10 @@ async def analyze_reference(st, job_id: str, user_sub: str, ref_ids: list[str]) 
                 pass
             text = str(res.data or "").strip().replace("\n", " ")[:400]
             if text:
+                try:
+                    store.save_ref_summary(cache_key, text)
+                except Exception:
+                    pass
                 return text
     except Exception as exc:
         logger.debug("label reference analyze failed: %s", exc)
@@ -121,27 +128,61 @@ async def analyze_reference(st, job_id: str, user_sub: str, ref_ids: list[str]) 
 def _avoid_text(avoid: dict[str, Any] | None) -> str:
     if not avoid:
         return "无"
-    titles = [str(x) for x in (avoid.get("titles") or []) if str(x).strip()]
-    elements = [str(x) for x in (avoid.get("elements") or []) if str(x).strip()]
-    comps = [str(x) for x in (avoid.get("compositions") or []) if str(x).strip()]
     parts = []
-    if titles:
-        parts.append("已用款名：" + "、".join(titles[:20]))
-    if elements:
-        parts.append("已用主体元素：" + "、".join(elements[:30]))
-    if comps:
-        parts.append("已用构图：" + "、".join(comps[:10]))
+    for key, label, limit in (
+        ("titles", "已用款名", 12),
+        ("elements", "已用主体元素", 16),
+        ("compositions", "已用构图", 6),
+        ("papers", "已用纸张/底色", 6),
+        ("typographies", "已用字体", 6),
+        ("labels", "已用标贴文字", 8),
+    ):
+        vals = [str(x).strip() for x in (avoid.get(key) or []) if str(x).strip()]
+        if vals:
+            parts.append(f"{label}：" + "、".join(vals[:limit]))
+    return "；".join(parts) or "无"
+
+
+def _scene_avoid_text(avoid_scenes: list[dict[str, Any]] | None) -> str:
+    if not avoid_scenes:
+        return "无"
+    names: list[str] = []
+    products: list[str] = []
+    cameras: list[str] = []
+    keys: list[str] = []
+    for meta in avoid_scenes:
+        if not isinstance(meta, dict):
+            continue
+        for val, bucket, limit in (
+            (meta.get("name") or meta.get("title"), names, 16),
+            (meta.get("product"), products, 10),
+            (meta.get("camera"), cameras, 8),
+            (meta.get("key"), keys, 16),
+        ):
+            t = str(val or "").strip()
+            if t and t not in bucket:
+                bucket.append(t[:limit])
+    parts = []
+    if names:
+        parts.append("已用场景名：" + "、".join(names[:16]))
+    if keys:
+        parts.append("已用场景 key：" + "、".join(keys[:16]))
+    if products:
+        parts.append("已用载体产品：" + "、".join(products[:10]))
+    if cameras:
+        parts.append("已用镜头构图：" + "、".join(cameras[:8]))
     return "；".join(parts) or "无"
 
 
 async def plan_variants(job: dict[str, Any], st, user_sub: str,
                         avoid: dict[str, Any] | None = None) -> list[DesignVariant]:
     """N 款变体规划：优先 Chat，解析失败/未绑定则规则兜底，并保证数量与差异化。"""
-    count = max(1, min(100, int(job.get("design_count") or 10)))
+    count = max(1, min(100, int(job.get("design_count") or 1)))
     style_summary = job.get("style_summary") or ""
     chat = (_bindings().get("chat") or "").strip()
     variants: list[DesignVariant] = []
-    if chat:
+    # 省算力：单款无需对话规划，直接用确定性变体（保留历史记忆避开）
+    if chat and count > 1:
         prompt = prompts.build_variant_planner_prompt(job, style_summary, _avoid_text(avoid))
         messages = [
             {"role": "system", "content": "你只输出严格 JSON，不要输出解释或寒暄。"},
@@ -170,15 +211,27 @@ async def plan_variants(job: dict[str, Any], st, user_sub: str,
     used_elements = [e for v in variants for e in v.subject_elements]
     if not used_elements:
         used_elements = list((avoid or {}).get("elements") or [])
+    used_comps = list((avoid or {}).get("compositions") or []) + [v.composition for v in variants if v.composition]
+    used_papers = list((avoid or {}).get("papers") or []) + [v.paper for v in variants if v.paper]
+    used_typos = list((avoid or {}).get("typographies") or []) + [v.typography for v in variants if v.typography]
+    used_labels = list((avoid or {}).get("labels") or []) + [v.label_text for v in variants if v.label_text]
     if len(variants) < count:
         for i in range(len(variants), count):
             fb = prompts.fallback_variant(
                 job, i + 1, avoid_titles=list(used_titles | avoid_titles_base),
                 avoid_elements=used_elements[-4:],
+                avoid_compositions=used_comps[-6:],
+                avoid_papers=used_papers[-6:],
+                avoid_typographies=used_typos[-6:],
+                avoid_labels=used_labels[-12:],
             )
             variants.append(fb)
             used_titles.add(fb.title)
             used_elements.extend(fb.subject_elements)
+            used_comps.append(fb.composition)
+            used_papers.append(fb.paper)
+            used_typos.append(fb.typography)
+            used_labels.append(fb.label_text)
 
     variants = variants[:count]
     for i, v in enumerate(variants):
@@ -224,33 +277,53 @@ def _custom_scene(job: dict[str, Any]) -> SceneSpec | None:
     )
 
 
-def _fallback_scene_pool(job: dict[str, Any], count: int, custom: SceneSpec | None) -> list[SceneSpec]:
-    """无 Chat / 规划不足时的场景兜底：优先用户指定场景，其次品类预设，超过预设数量时按变体扩展。"""
+def _fallback_scene_pool(job: dict[str, Any], count: int, custom: SceneSpec | None,
+                         recent_keys: set[str] | None = None,
+                         recent_names: set[str] | None = None) -> list[SceneSpec]:
+    """无 Chat / 规划不足时的场景兜底：优先用户指定场景，其次未用过的品类预设，超过预设数量时按视角变体扩展。"""
+    recent_keys = recent_keys or set()
+    recent_names = recent_names or set()
     rows = prompts.scene_presets(job.get("category") or "other")
     base = parser.parse_scene_presets(rows, max(1, min(len(rows), count))) if rows else []
+    if not base and custom is None:
+        base = [SceneSpec(key="studio_desk", name="桌面陈列", scene="干净明亮桌面，柔和自然光",
+                          product="贴有标贴的日常载体产品", placement="标贴贴在正面醒目位置",
+                          props=["浅色托盘", "绿植"], lighting="柔和侧光", camera="50mm 平视")]
+    # 记忆去重：优先选择近期未使用过的预设；使用过的预设降级为「新视角」变体
+    unused = [sc for sc in base if sc.key not in recent_keys and sc.name not in recent_names]
+    used = [sc for sc in base if sc.key in recent_keys or sc.name in recent_names]
+    base = unused + used
     out: list[SceneSpec] = []
     if custom is not None:
         out.append(custom)
+    suffixes = ["近景", "俯拍", "窗边光", "细节特写", "收纳视角", "手持互动", "晨光", "暖调"]
     for sc in base:
         if len(out) >= count:
             break
         if custom is not None and (sc.key == custom.key or sc.name == custom.name):
             continue
-        out.append(sc)
-    if not base and custom is None:
-        base = [SceneSpec(key="studio_desk", name="桌面陈列", scene="干净明亮桌面，柔和自然光",
-                          product="贴有标贴的日常载体产品", placement="标贴贴在正面醒目位置",
-                          props=["浅色托盘", "绿植"], lighting="柔和侧光", camera="50mm 平视")]
-    suffixes = ["近景", "俯拍", "窗边光", "细节特写", "收纳视角"]
+        need_var = sc.key in recent_keys or sc.name in recent_names
+        if need_var:
+            variant = sc.model_copy(deep=True)
+            suffix = suffixes[len(out) % len(suffixes)]
+            variant.key = f"{sc.key}_new{len(out)}"[:40]
+            variant.name = f"{sc.name} · {suffix}"[:60]
+            variant.camera = f"{variant.camera}，{suffix}构图与不同道具"[:180]
+            variant.scene = f"{variant.scene}，{suffix}视角，更换道具与陈列方式"[:240]
+            out.append(variant)
+        else:
+            out.append(sc)
     round_n = 2
     while len(out) < count and base:
         for sc in base:
             if len(out) >= count:
                 break
-            suffix = suffixes[(round_n - 2) % len(suffixes)] if round_n <= 6 else f"变体{round_n}"
+            suffix = suffixes[(round_n - 2 + len(out)) % len(suffixes)] if round_n <= 9 else f"变体{round_n}"
             variant = sc.model_copy(deep=True)
-            variant.key = f"{sc.key}_v{round_n}"[:40]
+            variant.key = f"{sc.key}_v{round_n}_{len(out)}"[:40]
             variant.name = f"{sc.name} · {suffix}"[:60]
+            variant.camera = f"{variant.camera}，{suffix}构图"[:180]
+            variant.scene = f"{variant.scene}，{suffix}视角"[:240]
             if not variant.reason:
                 variant.reason = "品类场景扩展变体"
             out.append(variant)
@@ -258,16 +331,23 @@ def _fallback_scene_pool(job: dict[str, Any], count: int, custom: SceneSpec | No
     return out[:count]
 
 
-async def plan_scenes(job: dict[str, Any], design: dict[str, Any], st, user_sub: str) -> list[SceneSpec]:
-    """为单款标贴规划 N 个场景（3–10 预设或自定义 1–30）；优先满足用户指定场景与载体。"""
-    scene_count = max(1, min(30, int(job.get("scene_count") or 5)))
+async def plan_scenes(job: dict[str, Any], design: dict[str, Any], st, user_sub: str,
+                      avoid_scenes: list[dict[str, Any]] | None = None,
+                      count: int | None = None) -> list[SceneSpec]:
+    """为单款标贴规划 N 个场景（3–10 预设或自定义 1–30）；优先满足用户指定场景与载体，并避开往期场景记忆。"""
+    raw_count = count if count is not None else int(job.get("scene_count") or 5)
+    scene_count = max(0, min(30, raw_count))
+    if scene_count == 0:
+        return []
     spec = design.get("spec") or {}
     custom = _custom_scene(job)
-    fallback = _fallback_scene_pool(job, scene_count, custom)
+    recent_keys = {str(m.get("key") or "").strip() for m in (avoid_scenes or []) if isinstance(m, dict) and m.get("key")}
+    recent_names = {str(m.get("name") or m.get("title") or "").strip() for m in (avoid_scenes or []) if isinstance(m, dict)}
+    fallback = _fallback_scene_pool(job, scene_count, custom, recent_keys, recent_names)
     chat = (_bindings().get("chat") or "").strip()
     scenes: list[SceneSpec] = []
     if chat:
-        prompt = prompts.build_scene_planner_prompt(job, spec)
+        prompt = prompts.build_scene_planner_prompt(job, spec, _scene_avoid_text(avoid_scenes))
         messages = [
             {"role": "system", "content": "你只输出严格 JSON，不要输出解释或寒暄。"},
             {"role": "user", "content": prompt},
@@ -298,6 +378,9 @@ async def plan_scenes(job: dict[str, Any], design: dict[str, Any], st, user_sub:
     for sc in scenes:
         if sc.key in seen or sc.name in seen_names:
             continue
+        # 跨任务记忆：跳过近期已生成过的同名/同 key 场景，由兜底池补足差异化变体
+        if sc.key in recent_keys or sc.name in recent_names:
+            continue
         seen.add(sc.key)
         seen_names.add(sc.name)
         out.append(sc)
@@ -324,8 +407,10 @@ async def qa_scene(master_asset_id: str, scene_asset_id: str, st, job_id: str,
     got_s = media.load_asset_bytes(scene_asset_id)
     if not got_m or not got_s:
         return None
-    m_url = media.make_model_data_url(got_m[0], got_m[1], max_side=640, max_kb=400)
-    s_url = media.make_model_data_url(got_s[0], got_s[1], max_side=768, max_kb=500)
+    m_url = media.make_model_data_url(
+        got_m[0], got_m[1], max_side=cost_policy.QA_MASTER_MAX_SIDE, max_kb=cost_policy.QA_MASTER_MAX_KB)
+    s_url = media.make_model_data_url(
+        got_s[0], got_s[1], max_side=cost_policy.QA_SCENE_MAX_SIDE, max_kb=cost_policy.QA_SCENE_MAX_KB)
     prompt = prompts.build_qa_prompt()
     messages = [{
         "role": "user",

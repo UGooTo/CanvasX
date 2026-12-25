@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listExperts, listSkills, uploadAttachment } from './api'
 import type { ChatAttachment, Expert, Skill } from '../types'
+import { BATCH_WORKSPACES } from '../batch/workspaces'
 
 const IMG = ['png', 'jpg', 'jpeg', 'webp', 'gif']
 const DOC = ['pdf', 'docx', 'xlsx', 'txt', 'md', 'csv']
@@ -37,6 +38,7 @@ function mimeOf(name: string): string {
 export function PlusMenu({
   onClose, onAddFile, onAddFolder, onOpenHistory,
   experts, skills, activeExpert, activeSkills, onPickExpert, onToggleSkill,
+  batchSupported, activeBatchModule, onPickBatchModule,
 }: {
   onClose: () => void
   onAddFile: () => void
@@ -48,18 +50,61 @@ export function PlusMenu({
   activeSkills: string[]
   onPickExpert: (id: string) => void
   onToggleSkill: (id: string) => void
+  batchSupported: string[]
+  activeBatchModule?: string
+  onPickBatchModule: (id: string) => void
 }) {
-  const [sub, setSub] = useState<'expert' | 'skill' | null>(null)
-  const toggleSub = (next: 'expert' | 'skill') => setSub(prev => (prev === next ? null : next))
+  const [sub, setSub] = useState<'expert' | 'skill' | 'batch' | null>(null)
+  const toggleSub = (next: 'expert' | 'skill' | 'batch') => setSub(prev => (prev === next ? null : next))
   return (
     <div className="plus-mask" onClick={onClose}>
       <div className="plus-menu" onClick={e => e.stopPropagation()}>
         <button className="plus-item" onClick={() => { onAddFile(); onClose() }}>
           <span className="ico">📎</span><span className="plus-label">添加本地文件</span>
         </button>
+        <div className="plus-divider" role="separator" />
         <button className="plus-item" onClick={() => { onAddFolder(); onClose() }}>
           <span className="ico">📁</span><span className="plus-label">选择本地文件夹</span>
         </button>
+        <div className="plus-divider" role="separator" />
+
+        <div className="plus-sub-wrap">
+          <button
+            className={`plus-item has-sub ${sub === 'batch' ? 'open' : ''}`}
+            aria-expanded={sub === 'batch'}
+            onClick={() => toggleSub('batch')}
+          >
+            <span className="ico">📦</span><span className="plus-label">添加批量任务</span>
+            <span className="plus-caret">›</span>
+          </button>
+          {sub === 'batch' && (
+            <div className="plus-submenu plus-mode-submenu" onClick={e => e.stopPropagation()}>
+              <div className="plus-subtitle">选择批量任务模块</div>
+              {BATCH_WORKSPACES.map(w => {
+                const supported = batchSupported.includes(w.id)
+                const active = activeBatchModule === w.id
+                return (
+                  <button
+                    key={w.id}
+                    className={`plus-item plus-subitem ${active ? 'on' : ''} ${supported ? '' : 'disabled'}`}
+                    disabled={!supported}
+                    title={supported ? w.desc : '该模块的对话自动批量即将支持，请先到批量任务台使用'}
+                    onClick={() => { if (supported) { onPickBatchModule(w.id); onClose() } }}
+                  >
+                    <span className="ico"><w.Icon size={18} /></span>
+                    <div className="plus-subtext">
+                      <b>{w.label}{!supported && <span className="plus-mode-tag">即将支持</span>}</b>
+                      <small>{w.desc}</small>
+                    </div>
+                    {active && supported && <span className="plus-check">✓</span>}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="plus-divider" role="separator" />
 
         <div className="plus-sub-wrap">
           <button
@@ -93,6 +138,7 @@ export function PlusMenu({
           )}
         </div>
 
+        <div className="plus-divider" role="separator" />
         <div className="plus-sub-wrap">
           <button
             className={`plus-item has-sub ${sub === 'skill' ? 'open' : ''}`}
@@ -132,6 +178,7 @@ export function PlusMenu({
           )}
         </div>
 
+        <div className="plus-divider" role="separator" />
         <button className="plus-item" onClick={() => { onOpenHistory(); onClose() }}>
           <span className="ico">🕘</span><span className="plus-label">添加历史对话</span>
         </button>
@@ -210,7 +257,7 @@ export function AttachmentBar({ attachments, onRemove, onAnalyze }: {
 }
 
 /* ── 组合 Hook：管理附件 + 文件/文件夹选择 ── */
-export function useAttachmentState(cid: string) {
+export function useAttachmentState(cid: string, onUploaded?: (a: ChatAttachment) => void | Promise<void>) {
   const [attachments, setAttachments] = useState<ChatAttachment[]>([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -228,6 +275,7 @@ export function useAttachmentState(cid: string) {
         const b64 = await readAsBase64(f)
         const a = await uploadAttachment(cid, f.name, mimeOf(f.name), b64)
         setAttachments(prev => [...prev, a])
+        try { await onUploaded?.(a) } catch (e) { setErr(String((e as Error).message || e)) }
       }
     } catch (e) { setErr(String((e as Error).message || e)) }
     finally { setBusy(false) }

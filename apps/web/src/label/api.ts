@@ -15,6 +15,7 @@ function jobPayload(draft: LabelDraft) {
     topic: draft.topic,
     promptExtra: draft.promptExtra,
     category: draft.category,
+    categories: draft.categories || [draft.category],
     language: draft.language,
     shape: draft.shape || 'round',
     designCount: draft.designCount,
@@ -58,6 +59,8 @@ export const labelApi = {
         sceneCount: cfg.sceneCount,
         scenePrompt: cfg.scenePrompt,
         applyScene: cfg.applyScene,
+        fig3Spec: cfg.fig3Spec,
+        fig4Spec: cfg.fig4Spec,
         resetExisting: !!cfg.resetExisting,
       } : {}),
 
@@ -104,7 +107,7 @@ export function emitLabelToCanvas(job: LabelJob): number {
     const imgs = [...d.images].sort((a, b) => a.idx - b.idx)
     for (const im of imgs) {
       if (im.status === 'ok' && im.assetId) {
-        const suffix = im.kind === 'white' ? '白底主图' : (im.title || '场景图')
+        const suffix = im.kind === 'white' ? '模糊背景主图' : (im.title || '场景图')
         items.push({
           assetId: im.assetId,
           title: `标贴 · ${d.title || `第 ${d.idx + 1} 款`} · ${suffix}`.slice(0, 60),

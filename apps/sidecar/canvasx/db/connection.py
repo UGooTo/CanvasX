@@ -60,8 +60,11 @@ def init_db() -> None:
         lcols = {r["name"] for r in c.execute("PRAGMA table_info(label_jobs)").fetchall()}
         for col, ddl in (
             ("motifs_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("categories_json", "TEXT NOT NULL DEFAULT '[]'"),
             ("scene_prompt", "TEXT NOT NULL DEFAULT ''"),
             ("apply_scene", "TEXT NOT NULL DEFAULT ''"),
+            ("fig3_spec", "TEXT NOT NULL DEFAULT '48 Pcs ；1.8inch 4.5cm'"),
+            ("fig4_spec", "TEXT NOT NULL DEFAULT '96 Pcs ；1.8inch 4.5cm'"),
             ("scene_guide_json", "TEXT NOT NULL DEFAULT '{}'"),
         ):
             if col not in lcols:

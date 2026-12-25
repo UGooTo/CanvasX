@@ -143,7 +143,8 @@ class TaskWorker:
 
         local_assets: list[str] = []
         if result and result.ok and cap == Capability.IMAGE_SYNC:
-            local_assets = await self.pipeline.persist_images(result.data, item["sku"])
+            target_size = str((payload.get("params") or {}).get("size") or "")
+            local_assets = await self.pipeline.persist_images(result.data, item["sku"], target_size)
 
         if result and result.ok:
             record_usage(

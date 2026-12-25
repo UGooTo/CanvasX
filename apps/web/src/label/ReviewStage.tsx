@@ -1,10 +1,11 @@
-/** 标贴套图 · 阶段 4：审核导出（每款：白底主图 + 场景贴图，支持 QA 提示、单张重绘、预览、下载、发画布）。 */
+/** 标贴套图 · 阶段 4：审核导出（每款：模糊背景主图 + 场景贴图，支持 QA 提示、单张重绘、预览、下载、发画布）。 */
 import { useEffect, useMemo, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { shell } from '../api/client'
 import { errText, labelApi } from './api'
 import LabelImage from './LabelImage'
 import UsageBadge, { sumUsageText } from './UsageBadge'
+import { categoryDisplay } from './store'
 import { qaFailed } from './types'
 import type { LabelDesign, LabelImageItem, LabelJob, LabelMeta } from './types'
 
@@ -52,7 +53,7 @@ export default function ReviewStage({
     ...job.designs.map(d => d.usage),
     ...allImages.map(i => i.usage),
   ])
-  const catName = meta.categories.find(c => c.id === job.category)?.name || job.category
+  const catName = categoryDisplay((job.categories && job.categories.length) ? job.categories : [job.category], meta)
 
   const [lightbox, setLightbox] = useState<number | null>(null)
   const [temuBusy, setTemuBusy] = useState(false)
@@ -103,7 +104,7 @@ export default function ReviewStage({
     setTemuBusy(true)
     try {
       const r = await labelApi.publishTemuDraft(job.id)
-      onNotice(r.message || (r.ok ? '已发送到 Temu 草稿箱' : 'Temu 草稿箱接口已预留，配置对接网关后可用'))
+      onNotice(r.message || (r.ok ? '已发送到 Temu 草稿箱' : 'Temu自动直发接口需单独定制，请联系平台微信号【yuguding】申请之'))
     } catch (e) {
       onNotice(`Temu 草稿箱：${errText(e)}`)
     } finally {
@@ -123,7 +124,7 @@ export default function ReviewStage({
           <h2>{job.topic}</h2>
           <div className="muted small">
             {groups.length} 款 · 已完成 {okImages}/{allImages.length || groups.length * (1 + job.sceneCount)} 张
-            {failedCount > 0 ? ` · 失败 ${failedCount} 张` : ''} · 白底图本地合成 · 场景图参考母版 AI 生成
+            {failedCount > 0 ? ` · 失败 ${failedCount} 张` : ''} · 模糊背景主图本地合成 · 场景图参考母版 AI 生成
             {usageTotalText ? ` · ${usageTotalText}` : ''}
           </div>
         </div>
@@ -179,7 +180,7 @@ export default function ReviewStage({
             <span className={`lb-temu-tag ${temuConfigured ? 'ok' : ''}`}>{temuConfigured ? '对接已配置' : '接口预留'}</span>
           </div>
           <div className="muted small">
-            预留 API / MCP 发布接口，可将当前套图任务推送到 Temu 商品草稿箱；未配置对接网关时可先跳转卖家后台手动创建商品。
+            Temu自动直发接口需单独定制，请联系平台微信号【yuguding】申请之
           </div>
         </div>
         <div className="lb-actions">
@@ -256,7 +257,13 @@ export default function ReviewStage({
                         </div>
                       )}
                       <span className={`lb-shot-badge ${isWhite ? 'white' : ''}`}>
-                        {isWhite ? '白底主图' : `场景 ${im.idx}/${job.sceneCount}`}
+                        {isWhite
+                          ? '模糊背景主图'
+                          : im.meta?.role === 'fig3'
+                            ? '图3 · 规格标注（必备）'
+                            : im.meta?.role === 'fig4'
+                              ? '图4 · 规格标注（必备）'
+                              : `场景 ${im.idx}/${job.sceneCount}`}
                       </span>
                       {qaBad && (
                         <span className="lb-qa-badge" title={issues.join('；') || '质检未通过'}>QA 提示</span>
@@ -265,7 +272,7 @@ export default function ReviewStage({
                     </div>
                     <div className="lb-shot-meta">
                       <div className="lb-shot-title" title={im.title}>
-                        {isWhite ? '白底主图' : im.title || `场景 ${im.idx}`}
+                        {isWhite ? '模糊背景主图' : im.title || `场景 ${im.idx}`}
                       </div>
                       {!isWhite && im.meta?.product && (
                         <div className="lb-shot-sub" title={im.meta.product}>{im.meta.product}</div>
@@ -336,7 +343,7 @@ export default function ReviewStage({
             </div>
             <div className="lb-lightbox-cap">
               #{lightboxItem.design.idx + 1} · {lightboxItem.design.title} ·{' '}
-              {lightboxItem.image.kind === 'white' ? '白底主图（本地合成）' : lightboxItem.image.title}
+              {lightboxItem.image.kind === 'white' ? '模糊背景主图（本地合成）' : lightboxItem.image.title}
               {lightboxItem.image.meta?.product ? ` · ${lightboxItem.image.meta.product}` : ''}
               {flat.length > 1 ? '（← → 切换，Esc 关闭）' : '（Esc 关闭）'}
             </div>

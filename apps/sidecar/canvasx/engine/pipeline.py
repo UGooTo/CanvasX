@@ -47,6 +47,7 @@ class PostProcessor:
                     raw = base64.b64decode(b64)
             if raw is None:
                 continue
+            raw, ext = self._fit_raw(raw, target_size, ext)
             p = self.output_dir / f"{safe}_{i+1:02d}{ext}"
             p.write_bytes(raw)
             with db() as c:

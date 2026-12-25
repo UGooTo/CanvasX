@@ -444,6 +444,44 @@ fn cx_export_folder(dir: String, folder_name: String, files: Vec<ExportFolderFil
     Ok(base.to_string_lossy().to_string())
 }
 
+/// 打开本地输出文件夹（对话批量任务运行卡使用）
+#[tauri::command]
+fn cx_open_folder(path: String) -> Result<(), String> {
+    let dir = std::path::PathBuf::from(path.trim());
+    if path.trim().is_empty() || !dir.exists() || !dir.is_dir() {
+        return Err("输出文件夹不存在（可能尚未生成或已被移动）".to_string());
+    }
+    open::that(dir).map_err(|e| e.to_string())
+}
+
+/// 打开无头极简注册 / 登录窗口：WebView 直接加载远程页面，无地址栏 / 工具栏，
+/// 仅保留系统标准最小化、最大化/还原、关闭按钮；重复点击聚焦已有窗口。
+#[tauri::command]
+fn cx_open_auth_window(app: tauri::AppHandle, url: Option<String>) -> Result<(), String> {
+    use tauri::Manager;
+    let target = url
+        .map(|u| u.trim().to_string())
+        .filter(|u| !u.is_empty())
+        .unwrap_or_else(|| "https://api.ugooto-ai.com/login".to_string());
+    if let Some(win) = app.get_webview_window("ugooto-auth") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+        return Ok(());
+    }
+    let parsed: tauri::Url = target.parse().map_err(|e| format!("链接无效：{e}"))?;
+    tauri::WebviewWindowBuilder::new(&app, "ugooto-auth", tauri::WebviewUrl::External(parsed))
+        .title("鱼骨API · 注册 / 登录")
+        .inner_size(1180.0, 820.0)
+        .min_inner_size(720.0, 520.0)
+        .center()
+        .resizable(true)
+        .decorations(true)
+        .build()
+        .map_err(|e| format!("打开注册登录窗口失败：{e}"))?;
+    Ok(())
+}
+
 #[tauri::command]
 fn cx_opened() -> bool {
     PORT.load(Ordering::SeqCst) != 0
@@ -535,8 +573,8 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
-            cx_boot, cx_call, cx_chat_stream, cx_chat_stop, cx_opened, cx_export_file, cx_write_file,
-            cx_export_folder, cx_read_file, open_external
+            cx_boot, cx_call, cx_chat_stream, cx_chat_stop, cx_open_auth_window, cx_opened,
+            cx_open_folder, cx_export_file, cx_write_file, cx_export_folder, cx_read_file, open_external
         ])
         .run(tauri::generate_context!());
 

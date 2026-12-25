@@ -36,6 +36,7 @@ a = Analysis(
         "uvicorn.lifespan", "uvicorn.lifespan.on",
         "multipart", "anyio._backends._asyncio",
         "edge_tts",
+        "canvasx.api.chat_batch", "canvasx.chatbatch", "canvasx.chatbatch.modules.label",
     ],
     hookspath=[],
     runtime_hooks=[],

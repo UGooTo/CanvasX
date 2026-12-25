@@ -70,6 +70,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn:hover { border-color: var(--accent); }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .btn-primary:hover { filter: brightness(1.1); }
+.btn-danger { border-color: rgba(244, 103, 107, .55); background: rgba(244, 103, 107, .12); color: #f4676b; font-weight: 600; }
+.btn-danger:hover { background: rgba(244, 103, 107, .22); border-color: #f4676b; }
+:root[data-theme='light'] .btn-danger { color: #c62828; background: rgba(216, 56, 63, .08); border-color: rgba(216, 56, 63, .4); }
+:root[data-theme='light'] .btn-danger:hover { background: rgba(216, 56, 63, .15); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
@@ -113,6 +117,14 @@ th { color: var(--muted); font-weight: 500; }
 :root[data-theme='light'] .cx-node,
 :root[data-theme='light'] .cx-inspector,
 :root[data-theme='light'] .sidebar { background: var(--panel); }
+/* 明亮模式左侧导航：加深正文与分组标题，提升字号字重与对比度 */
+:root[data-theme='light'] .nav-item { color: #334155; font-weight: 550; font-size: 14.5px; }
+:root[data-theme='light'] .nav-item .ico { opacity: .95; }
+:root[data-theme='light'] .nav-item:hover { color: #0f172a; background: #edf3ff; }
+:root[data-theme='light'] .nav-item.active { color: #1f55e0; font-weight: 700; background: rgba(47, 107, 255, .12); border-color: rgba(47, 107, 255, .38); }
+:root[data-theme='light'] .nav-title { color: #475569; font-weight: 650; font-size: 11.5px; }
+:root[data-theme='light'] .brand-text small { color: #475569; font-weight: 500; }
+:root[data-theme='light'] .sidebar-foot { color: #4b5b73; }
 :root[data-theme='light'] .react-flow__edge-path { stroke: #b8c3d6; }
 
 /* ── 侧栏分组与品牌 ─────────────────────────────────────── */
@@ -184,15 +196,17 @@ th { color: var(--muted); font-weight: 500; }
 .lib-switch button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
 
 /* ── 批量任务台 · 工作区二级导航（全宽第二栏，位于顶栏正下方） ── */
-.batch-shell { margin: -22px -26px 0; min-height: calc(100% + 22px); }
+.content.content-batch { padding: 0; }
+.batch-shell { margin: 0; min-height: 100%; }
 .ws-bar {
-  position: sticky; top: 0; z-index: 25;
+  position: sticky; top: 0; z-index: 35;
   display: flex; align-items: center; gap: 18px;
   min-height: 78px; padding: 10px 26px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
   box-shadow: 0 6px 18px rgba(0, 0, 0, .16);
   overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+  isolation: isolate;
 }
 .ws-head { display: flex; flex-direction: column; gap: 1px; flex: 0 0 auto; padding-right: 2px; }
 .ws-head-kicker { font-size: 9.5px; letter-spacing: 1.8px; font-weight: 700; color: var(--accent); line-height: 1.3; }
@@ -287,6 +301,16 @@ h1.big { font-size: 24px; font-weight: 700; }
 .canvas-editor-full { position: fixed; inset: 58px 0 0 216px; z-index: 30; background: var(--bg); display: flex; flex-direction: column; }
 .card-actions { display: flex; gap: 6px; margin-top: 8px; }
 .card-actions .btn { flex: 1; }
+/* 全部画布 · 回收站多选与全部清理 */
+.trash-card { position: relative; }
+.trash-card.selectable { cursor: pointer; }
+.trash-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.trash-check {
+  position: absolute; top: 8px; right: 8px; z-index: 1;
+  width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer;
+}
+.trash-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.trash-sel-count { font-size: 12px; color: var(--muted); }
 
 /* 电商素材：平台规格切换 + 平台名突出 + 素材源 */
 .ecom-sec + .ecom-sec { margin-top: 28px; }

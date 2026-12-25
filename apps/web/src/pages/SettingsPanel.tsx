@@ -180,8 +180,12 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
       <div className="settings-main">
         <section className="card">
           <h2>平台信息 <span className="tag">Key 只存内存，不落盘、不记录</span></h2>
-          <a className="api-register-box" href="https://api.ugooto-ai.com" target="_blank" rel="noreferrer"
-             onClick={e => { e.preventDefault(); void shell.open('https://api.ugooto-ai.com') }}>
+          <a className="api-register-box" href="https://api.ugooto-ai.com/login" target="_blank" rel="noreferrer"
+             onClick={e => {
+               e.preventDefault()
+               const url = 'https://api.ugooto-ai.com/login'
+               void shell.openAuthWindow(url).catch(() => shell.open(url))
+             }}>
             <span className="api-register-ico">🔑</span>
             <span className="api-register-body">
               <b>还没有 API Key？点此注册</b>
@@ -191,7 +195,7 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
                 选「智能自动」- 提交 - 复制并保存「专属 API Key」- 粘贴进来
               </small>
             </span>
-            <span className="api-register-arrow">api.ugooto-ai.com ↗</span>
+            <span className="api-register-arrow">api.ugooto-ai.com/login ↗</span>
           </a>
           <div className="row">
             <div className="field"><label className="label">平台名称</label><input className="input" value="鱼骨API" readOnly /></div>

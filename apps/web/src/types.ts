@@ -70,7 +70,8 @@ export interface Conversation {
   created_at: string; updated_at: string
 }
 export interface ChatMessage {
-  id: string; role: 'user' | 'assistant'; kind: string; content: string; usage: string | null; created_at: string
+  id: string; role: 'user' | 'assistant'; kind: 'text' | 'image_gen' | 'batch_gen' | 'error' | 'auto_task' | 'auto_run' | string
+  content: string; usage: string | null; created_at: string
 }
 
 /** P3 专家 / 技能 / 附件 */

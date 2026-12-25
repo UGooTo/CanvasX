@@ -36,7 +36,7 @@ def temu_public_status() -> dict[str, Any]:
         "note": (
             "Temu 草稿箱对接网关已配置，可将套图任务发送到商品草稿箱。"
             if configured else
-            "Temu 草稿箱接口已预留：配置 CANVASX_TEMU_API_URL 后可直连 API / MCP 网关；未配置时可打开 Temu 卖家后台手动创建商品。"
+            "Temu自动直发接口需单独定制，请联系平台微信号【yuguding】申请之"
         ),
     }
 
@@ -100,7 +100,7 @@ async def publish_temu_draft(job_data: dict[str, Any]) -> dict[str, Any]:
     if not api_url:
         return {
             "ok": False, "configured": False, "reserved": True,
-            "message": "Temu 草稿箱接口已预留，尚未配置对接网关（CANVASX_TEMU_API_URL）；可点击「打开 Temu 卖家后台」手动创建商品草稿。",
+            "message": "Temu自动直发接口需单独定制，请联系平台微信号【yuguding】申请之",
             "sellerCenterUrl": seller_url,
             "payload": {"jobId": payload["job"]["id"], "imageCount": payload["imageCount"], "designs": len(payload["designs"])},
         }

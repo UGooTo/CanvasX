@@ -40,5 +40,8 @@ export const api = {
 
 export const shell = {
   open: (url: string) => (isTauri ? invoke('open_external', { url }) : Promise.resolve()),
+  /** 应用内极简注册 / 登录窗口（原生标准最小化 / 最大化 / 关闭，无浏览器地址栏） */
+  openAuthWindow: (url: string) =>
+    (isTauri ? invoke('cx_open_auth_window', { url }) : Promise.reject(new Error('仅桌面端支持内置窗口'))),
   isTauri,
 }

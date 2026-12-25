@@ -10,7 +10,7 @@ const THEME_KEY = 'canvasx.theme'
 export const dict = {
   zh: {
     appName: 'CanvasX',
-    tagline: '本地电商出图工作台',
+    tagline: '鱼骨无限画布全能版',
     nav_batch: '批量任务台',
     nav_canvas: '全部画布',
     nav_create: '创建项目组',
@@ -101,7 +101,7 @@ export const dict = {
   },
   en: {
     appName: 'CanvasX',
-    tagline: 'Local studio for e-commerce visuals',
+    tagline: 'Yugu Infinite Canvas All-in-One',
     nav_batch: 'Batch Jobs',
     nav_canvas: 'All Canvases',
     nav_create: 'New Project Group',

@@ -26,6 +26,7 @@ export interface SceneMeta {
   palette?: string[]
   camera?: string
   reason?: string
+  role?: string
 }
 
 export interface LabelQA {
@@ -109,6 +110,7 @@ export interface LabelJob {
   topic: string
   promptExtra: string
   category: string
+  categories: string[]
   language: string
   shape: string
   designCount: number
@@ -117,6 +119,8 @@ export interface LabelJob {
   motifs: string[]
   scenePrompt: string
   applyScene: string
+  fig3Spec: string
+  fig4Spec: string
   sceneGuide?: Record<string, unknown>
   referenceAssetIds: string[]
   styleSummary: string
@@ -165,6 +169,25 @@ export interface TemuIntegration {
   note?: string
 }
 
+export interface LabelCostPolicy {
+  version: string
+  imageSize: string
+  imageRequestSize: string
+  directRefImages: number
+  refImageMaxSide: number
+  refSheetMaxSide: number
+  masterRefMaxSide: number
+  qaMode: string
+  qaSmartSceneIndexes: number[]
+  qaSmartRoles?: string[]
+  mandatoryFigImages?: boolean
+  autoRetryOnQaFail: boolean
+  concurrency: number
+  reuseSceneGuide: boolean
+  singleDesignSkipPlanner: boolean
+  highlights: string[]
+}
+
 export interface LabelMeta {
   categories: { id: string; name: string }[]
   shapes: { id: string; name: string }[]
@@ -173,7 +196,11 @@ export interface LabelMeta {
   motifs: LabelMotif[]
   limits?: { designCount: LabelLimit; sceneCount: LabelLimit }
   integrations?: { temu?: TemuIntegration }
-  defaults: { category: string; language: string; designCount: number; sceneCount: number; outputSize: string }
+  costPolicy?: LabelCostPolicy
+  defaults: {
+    category: string; language: string; designCount: number; sceneCount: number; outputSize: string
+    fig3Spec?: string; fig4Spec?: string
+  }
   promptExample: string
   bindings: { image: string; chat: string; vision: string }
 }
@@ -182,6 +209,8 @@ export interface LabelRenderConfig {
   sceneCount: number
   scenePrompt: string
   applyScene: string
+  fig3Spec: string
+  fig4Spec: string
   resetExisting?: boolean
 }
 
@@ -206,6 +235,7 @@ export interface LabelDraft {
   topic: string
   promptExtra: string
   category: string
+  categories: string[]
   language: string
   designCount: number
   sceneCount: number
@@ -233,9 +263,7 @@ export const FALLBACK_META: LabelMeta = {
     { id: 'bilingual', name: '英文 + 中文' },
   ],
   outputSizes: [
-    { id: '1600x1600', name: '1600 × 1600（1:1 · 推荐）' },
-    { id: '1080x1080', name: '1080 × 1080（1:1）' },
-    { id: '2048x2048', name: '2048 × 2048（1:1 · 高清）' },
+    { id: '800x800', name: '800 × 800（1:1 · 全局固定）' },
   ],
   motifs: [
     { id: 'ornament', name: '欧式花纹' },
@@ -254,7 +282,22 @@ export const FALLBACK_META: LabelMeta = {
     sceneCount: { min: 1, max: 30, presets: [3, 4, 5, 6, 7, 8, 9, 10] },
   },
   integrations: { temu: { configured: false, reserved: true, sellerCenterUrl: 'https://seller.temu.com/' } },
-  defaults: { category: 'spice', language: 'en', designCount: 10, sceneCount: 5, outputSize: '1600x1600' },
+  costPolicy: {
+    version: 'v1', imageSize: '800x800', imageRequestSize: '1024x1024', directRefImages: 1, refImageMaxSide: 512,
+    refSheetMaxSide: 640, masterRefMaxSide: 512, qaMode: 'smart', qaSmartSceneIndexes: [3, 4], qaSmartRoles: ['fig3', 'fig4'], mandatoryFigImages: true,
+    autoRetryOnQaFail: false, concurrency: 3, reuseSceneGuide: true, singleDesignSkipPlanner: true,
+    highlights: [
+      '800×800 成品统一（上游按 1024×1024 请求满足最小面积，本地压回 800×800）',
+      '主参考仅直传 1 张 512px；多参考图拼版做一次风格分析并缓存',
+      '母版参考每款编码一次复用全部场景，输入 512px 省图像 token',
+      '智能质检：常规场景本地校验免 VLM，仅图3 / 图4 文字标注启用 VLM',
+      '质检不自动重绘，避免算力翻倍',
+    ],
+  },
+  defaults: {
+    category: 'spice', language: 'en', designCount: 1, sceneCount: 5, outputSize: '800x800',
+    fig3Spec: '48 Pcs ；1.8inch 4.5cm', fig4Spec: '96 Pcs ；1.8inch 4.5cm',
+  },
   promptExample: '参考图再生成 10 张香料主题圆形贴纸，创意设计，符合西式审美，注意跟前面生成的区分开避免同质化，增加主体相关元素画面',
   bindings: { image: '', chat: '', vision: '' },
 }

@@ -5,6 +5,7 @@ import json
 from typing import Any
 
 from ..db import execute, fetchall, fetchone, new_id, now
+from .constants import DEFAULT_FIG3_SPEC, DEFAULT_FIG4_SPEC
 
 
 def _loads(raw: Any, default: Any) -> Any:
@@ -24,16 +25,20 @@ def _dumps(value: Any) -> str:
 def create_job(user_sub: str, *, topic: str, prompt_extra: str, category: str, language: str,
                shape: str, design_count: int, scene_count: int, output_size: str,
                reference_asset_ids: list[str], motifs: list[str] | None = None,
-               scene_prompt: str = "", apply_scene: str = "") -> dict[str, Any]:
+               categories: list[str] | None = None,
+               scene_prompt: str = "", apply_scene: str = "",
+               fig3_spec: str = DEFAULT_FIG3_SPEC, fig4_spec: str = DEFAULT_FIG4_SPEC) -> dict[str, Any]:
     jid = new_id("lbj-")
     t = now()
     execute(
-        "INSERT INTO label_jobs(id,user_sub,title,topic,prompt_extra,category,language,shape,"
-        "design_count,scene_count,output_size,motifs_json,scene_prompt,apply_scene,scene_guide_json,"
-        "reference_asset_ids_json,style_summary,avoid_style_json,"
-        "stage,status,error,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (jid, user_sub, topic[:80], topic, prompt_extra, category, language, shape,
-         design_count, scene_count, output_size, _dumps(motifs or []), scene_prompt, apply_scene, "{}",
+        "INSERT INTO label_jobs(id,user_sub,title,topic,prompt_extra,category,categories_json,language,shape,"
+        "design_count,scene_count,output_size,motifs_json,scene_prompt,apply_scene,fig3_spec,fig4_spec,"
+        "scene_guide_json,reference_asset_ids_json,style_summary,avoid_style_json,"
+        "stage,status,error,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (jid, user_sub, topic[:80], topic, prompt_extra, category,
+         _dumps(categories if categories else [category]), language, shape,
+         design_count, scene_count, output_size, _dumps(motifs or []), scene_prompt, apply_scene,
+         fig3_spec or DEFAULT_FIG3_SPEC, fig4_spec or DEFAULT_FIG4_SPEC, "{}",
          _dumps(reference_asset_ids), "", "{}",
          "designing", "running", "", t, t),
     )
@@ -50,7 +55,8 @@ def get_job(job_id: str, user_sub: str | None = None) -> dict[str, Any] | None:
 
 def job_updated(job_id: str, **fields: Any) -> None:
     allowed = {"title", "style_summary", "avoid_style_json", "stage", "status", "error",
-               "scene_count", "scene_prompt", "apply_scene", "scene_guide_json"}
+               "scene_count", "scene_prompt", "apply_scene", "fig3_spec", "fig4_spec",
+               "scene_guide_json"}
     sets: list[str] = []
     args: list[Any] = []
     for k, v in fields.items():
@@ -69,16 +75,20 @@ def job_updated(job_id: str, **fields: Any) -> None:
 
 def revise_job(job_id: str, *, topic: str, prompt_extra: str, category: str, language: str,
                shape: str, design_count: int, scene_count: int, output_size: str,
-               reference_asset_ids: list[str], motifs: list[str] | None = None) -> dict[str, Any]:
+               reference_asset_ids: list[str], motifs: list[str] | None = None,
+               categories: list[str] | None = None,
+               fig3_spec: str = DEFAULT_FIG3_SPEC, fig4_spec: str = DEFAULT_FIG4_SPEC) -> dict[str, Any]:
     """回退修改输入并重新开始：清空旧设计稿与套图，保留任务 id / 历史事件。"""
     t = now()
     execute(
-        "UPDATE label_jobs SET title=?, topic=?, prompt_extra=?, category=?, language=?, shape=?, "
+        "UPDATE label_jobs SET title=?, topic=?, prompt_extra=?, category=?, categories_json=?, language=?, shape=?, "
         "design_count=?, scene_count=?, output_size=?, motifs_json=?, scene_prompt='', apply_scene='', "
-        "scene_guide_json='{}', reference_asset_ids_json=?, style_summary='', avoid_style_json='{}', "
-        "stage='designing', status='running', error='', updated_at=? WHERE id=?",
-        (topic[:80], topic, prompt_extra, category, language, shape, design_count, scene_count,
-         output_size, _dumps(motifs or []), _dumps(reference_asset_ids), t, job_id),
+        "fig3_spec=?, fig4_spec=?, scene_guide_json='{}', reference_asset_ids_json=?, style_summary='', "
+        "avoid_style_json='{}', stage='designing', status='running', error='', updated_at=? WHERE id=?",
+        (topic[:80], topic, prompt_extra, category,
+         _dumps(categories if categories else [category]), language, shape, design_count, scene_count,
+         output_size, _dumps(motifs or []), fig3_spec or DEFAULT_FIG3_SPEC,
+         fig4_spec or DEFAULT_FIG4_SPEC, _dumps(reference_asset_ids), t, job_id),
     )
     execute("DELETE FROM label_images WHERE job_id=?", (job_id,))
     execute("DELETE FROM label_designs WHERE job_id=?", (job_id,))
@@ -119,6 +129,35 @@ def recent_design_specs(user_sub: str, category: str, exclude_job_id: str, limit
         spec = _loads(r.get("spec_json"), {})
         if isinstance(spec, dict) and spec:
             out.append(spec)
+    return out
+
+
+def get_ref_summary(cache_key: str) -> str:
+    row = fetchone("SELECT summary FROM label_ref_cache WHERE cache_key=?", (cache_key,))
+    return str(row.get("summary") or "") if row else ""
+
+
+def save_ref_summary(cache_key: str, summary: str) -> None:
+    execute(
+        "INSERT INTO label_ref_cache(cache_key,summary,created_at) VALUES(?,?,?) "
+        "ON CONFLICT(cache_key) DO UPDATE SET summary=excluded.summary, created_at=excluded.created_at",
+        (cache_key, summary[:500], now()),
+    )
+
+
+def recent_scene_specs(user_sub: str, category: str, exclude_job_id: str, limit: int = 80) -> list[dict[str, Any]]:
+    """往期已完成场景（跨任务记忆）：用于新任务场景规划去同质化。"""
+    rows = fetchall(
+        "SELECT i.meta_json FROM label_images i JOIN label_designs d ON i.design_id=d.id "
+        "JOIN label_jobs j ON i.job_id=j.id WHERE j.user_sub=? AND j.category=? AND j.id!=? "
+        "AND i.kind='scene' AND i.status='ok' ORDER BY i.updated_at DESC LIMIT ?",
+        (user_sub, category, exclude_job_id, limit),
+    )
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        meta = _loads(r.get("meta_json"), {})
+        if isinstance(meta, dict) and meta:
+            out.append(meta)
     return out
 
 
@@ -296,6 +335,7 @@ def serialize_job(row: dict[str, Any], designs: list[dict[str, Any]] | None = No
         by_design.setdefault(im["design_id"], []).append(im)
     refs = _loads(row.get("reference_asset_ids_json"), [])
     motifs = _loads(row.get("motifs_json"), [])
+    cats = _loads(row.get("categories_json"), [])
     guide = _loads(row.get("scene_guide_json"), {})
     return {
         "id": row["id"],
@@ -303,6 +343,7 @@ def serialize_job(row: dict[str, Any], designs: list[dict[str, Any]] | None = No
         "topic": row["topic"],
         "promptExtra": row["prompt_extra"],
         "category": row["category"],
+        "categories": cats if isinstance(cats, list) and cats else [row["category"]],
         "language": row["language"],
         "shape": row["shape"],
         "designCount": row["design_count"],
@@ -311,6 +352,8 @@ def serialize_job(row: dict[str, Any], designs: list[dict[str, Any]] | None = No
         "motifs": motifs if isinstance(motifs, list) else [],
         "scenePrompt": row.get("scene_prompt") or "",
         "applyScene": row.get("apply_scene") or "",
+        "fig3Spec": row.get("fig3_spec") or DEFAULT_FIG3_SPEC,
+        "fig4Spec": row.get("fig4_spec") or DEFAULT_FIG4_SPEC,
         "sceneGuide": guide if isinstance(guide, dict) else {},
         "referenceAssetIds": refs if isinstance(refs, list) else [],
         "styleSummary": row["style_summary"],
@@ -325,8 +368,8 @@ def serialize_job(row: dict[str, Any], designs: list[dict[str, Any]] | None = No
 
 def serialize_list_item(row: dict[str, Any]) -> dict[str, Any]:
     cover = fetchone(
-        "SELECT COALESCE(NULLIF(master_asset_id,''), asset_id) AS aid FROM label_designs "
-        "WHERE job_id=? AND (master_asset_id!='' OR asset_id!='') ORDER BY idx ASC LIMIT 1",
+        "SELECT COALESCE(NULLIF(asset_id,''), master_asset_id) AS aid FROM label_designs "
+        "WHERE job_id=? AND (asset_id!='' OR master_asset_id!='') ORDER BY idx ASC LIMIT 1",
         (row["id"],),
     )
     return {

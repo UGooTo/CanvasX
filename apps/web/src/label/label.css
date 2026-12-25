@@ -77,7 +77,17 @@
 .lb-tip-list b { color: var(--text); font-weight: 600; }
 .lb-model-hint { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; line-height: 1.55; word-break: break-all; }
 
-.lb-footbar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 -6px 20px rgba(0, 0, 0, .14); }
+/* 底栏固定悬浮于窗口底部（左让位侧栏），实底遮挡滚动内容，避免文字穿透叠层 */
+.lb-footbar {
+  position: fixed; left: 216px; right: 0; bottom: 0; z-index: 40;
+  padding: 12px 26px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -10px 28px rgba(0, 0, 0, .18);
+}
+.lb-footbar-inner { max-width: 1320px; width: 100%; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.lb-footbar-spacer { height: 96px; flex: 0 0 96px; }
+:root[data-theme='light'] .lb-footbar { box-shadow: 0 -8px 24px rgba(30, 50, 90, .10); }
 
 /* 图片占位 */
 .lb-img-ph { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.5; word-break: break-word; }
@@ -329,3 +339,12 @@ button.lb-step.on { background: var(--accent-soft); }
   100% { background-position: -80% 0; }
 }
 :root[data-theme='light'] .lb-design-thumb.is-generating { background: linear-gradient(100deg, #f0f3f9 20%, rgba(47, 107, 255, .09) 40%, #f0f3f9 60%); background-size: 200% 100%; }
+
+/* 省算力标准说明 */
+.lb-cost-policy {
+  margin-top: 10px; padding: 9px 11px; border-radius: 9px;
+  border: 1px solid rgba(53, 201, 139, .28);
+  background: linear-gradient(135deg, rgba(53, 201, 139, .08), transparent 65%);
+}
+.lb-cost-policy-title { font-size: 12px; font-weight: 650; color: var(--ok); margin-bottom: 5px; }
+.lb-cost-policy-list { display: flex; flex-direction: column; gap: 3px; font-size: 11px; line-height: 1.55; color: var(--muted); }

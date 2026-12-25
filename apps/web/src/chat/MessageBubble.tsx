@@ -3,12 +3,19 @@ import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { api, shell } from '../api/client'
 import type { ChatMessage } from '../types'
+import AutoTaskCard from './AutoTaskCard'
+import AutoRunCard from './AutoRunCard'
+import type { AutoTask } from './api'
 
 interface BubbleProps {
   m: ChatMessage
   busy: boolean
   isStreaming: boolean
   onJumpBatch: (batchId: string) => void
+  cardTick?: number
+  onTaskChanged?: (t: AutoTask | null) => void
+  onBatchStarted?: () => void
+  onRunStatus?: (status: string) => void
 }
 
 /** 解析 image_gen / batch_gen 结构化内容。 */
@@ -42,7 +49,7 @@ async function download(assetId: string) {
   await invoke('cx_export_file', { name: `canvasx-${assetId.slice(-8)}.png`, contentBase64: d.base64 })
 }
 
-export default function MessageBubble({ m, busy, isStreaming, onJumpBatch }: BubbleProps) {
+export default function MessageBubble({ m, busy, isStreaming, onJumpBatch, cardTick = 0, onTaskChanged, onBatchStarted, onRunStatus }: BubbleProps) {
   const caret = m.role === 'assistant' && busy && isStreaming
 
   /* 图片生成结果卡 */
@@ -87,6 +94,23 @@ export default function MessageBubble({ m, busy, isStreaming, onJumpBatch }: Bub
         </div>
       </div>
     )
+  }
+
+  /* 对话批量任务 · 参数确认卡（实时拉取任务状态） */
+  if (m.kind === 'auto_task') {
+    const p = parse<{ taskId: string }>(m.content)
+    if (!p?.taskId) return null
+    return (
+      <AutoTaskCard taskId={p.taskId} refreshTick={cardTick}
+        onChanged={t => onTaskChanged?.(t)} onStarted={() => onBatchStarted?.()} />
+    )
+  }
+
+  /* 对话批量任务 · 运行进度卡 */
+  if (m.kind === 'auto_run') {
+    const p = parse<{ runId: string }>(m.content)
+    if (!p?.runId) return null
+    return <AutoRunCard runId={p.runId} onStatus={s => onRunStatus?.(s)} />
   }
 
   /* 错误 */

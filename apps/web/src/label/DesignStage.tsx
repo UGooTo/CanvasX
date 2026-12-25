@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import ActivityFeed from './ActivityFeed'
 import LabelImage from './LabelImage'
 import UsageBadge from './UsageBadge'
-import { loadSceneHistory, pushSceneHistory, removeSceneHistory } from './store'
+import { categoryDisplay, loadSceneHistory, pushSceneHistory, removeSceneHistory } from './store'
 import type { LabelDesign, LabelEvent, LabelJob, LabelMeta, LabelRenderConfig } from './types'
 
 interface Props {
@@ -66,6 +66,10 @@ export default function DesignStage({
   const [sceneCustomInput, setSceneCustomInput] = useState(String(initScene > 10 ? initScene : 12))
   const [scenePrompt, setScenePrompt] = useState(job.scenePrompt || '')
   const [applyScene, setApplyScene] = useState(job.applyScene || '')
+  const defaultFig3 = meta.defaults?.fig3Spec || '48 Pcs ；1.8inch 4.5cm'
+  const defaultFig4 = meta.defaults?.fig4Spec || '96 Pcs ；1.8inch 4.5cm'
+  const [fig3Spec, setFig3Spec] = useState(job.fig3Spec || defaultFig3)
+  const [fig4Spec, setFig4Spec] = useState(job.fig4Spec || defaultFig4)
   const [sceneHistory, setSceneHistory] = useState<string[]>(() => loadSceneHistory('scenePrompt'))
   const [applyHistory, setApplyHistory] = useState<string[]>(() => loadSceneHistory('applyScene'))
 
@@ -150,13 +154,13 @@ export default function DesignStage({
     if (actionBusy || !selected.length) return
     const n = effectiveSceneCount
     const imgCalls = selected.length * n
-    const qa = meta.bindings?.vision ? '，并可能触发视觉质检' : ''
+    const qa = meta.bindings?.vision ? '；仅图3/图4触发智能视觉质检（不自动重绘）' : ''
     const reqParts = [
-      scenePrompt.trim() ? `场景「${scenePrompt.trim()}」` : '',
-      applyScene.trim() ? `应用载体「${applyScene.trim()}」` : '',
+      scenePrompt.trim() ? `适用场景「${scenePrompt.trim()}」` : '',
+      applyScene.trim() ? `应用物料/材质「${applyScene.trim()}」` : '',
     ].filter(Boolean)
     if (!window.confirm(
-      `将为已选 ${selected.length} 款各生成 1 张白底主图（本地合成）+ ${n} 张场景图，` +
+      `将为已选 ${selected.length} 款各生成 1 张模糊背景主图（本地合成，非纯白底）+ ${n} 张场景图，` +
       `约 ${imgCalls} 次生图调用${qa}。` +
       (reqParts.length ? `\n场景要求：${reqParts.join(' / ')}（生成前由对话模型后台理解）。` : '') +
       (existingSelectedImages > 0 ? `\n将覆盖已选款式现有套图（共 ${existingSelectedImages} 张）并按当前场景设置重新生成。` : '') +
@@ -168,11 +172,13 @@ export default function DesignStage({
       sceneCount: n,
       scenePrompt: scenePrompt.trim(),
       applyScene: applyScene.trim(),
+      fig3Spec: fig3Spec.trim() || defaultFig3,
+      fig4Spec: fig4Spec.trim() || defaultFig4,
       resetExisting: existingSelectedImages > 0,
     })
   }
 
-  const catName = meta.categories.find(c => c.id === job.category)?.name || job.category
+  const catName = categoryDisplay((job.categories && job.categories.length) ? job.categories : [job.category], meta)
   const canConfigScene = !designing && job.stage !== 'rendering' && designs.length > 0
 
   return (
@@ -180,7 +186,7 @@ export default function DesignStage({
       <div className="lb-card lb-design-head">
         <div>
           <div className="lb-card-title" style={{ marginBottom: 4 }}>
-            {designing ? <><span className="lb-spinner lb-spinner-sm" /> 正在生成标准贴纸图</> : '标准贴纸图已生成 · 请勾选并确认要配场景的款式'}
+            {designing ? <><span className="lb-spinner lb-spinner-sm" /> 正在生成标准贴纸图</> : '标准贴纸图已生成（模糊背景）· 请勾选并确认要配场景的款式'}
           </div>
           <div className="muted small">
             主题：{job.topic} · 品类「{catName}」 · {job.designCount} 张 · 语言 {job.language}
@@ -220,7 +226,7 @@ export default function DesignStage({
       {designing && designs.length === 0 ? (
         <div className="lb-card lb-center">
           <div className="lb-spinner" />
-          <div style={{ fontWeight: 600 }}>AI 正在规划 {job.designCount} 张差异化标准贴纸图…</div>
+          <div style={{ fontWeight: 600 }}>AI 正在规划 {job.designCount} 张差异化标准贴纸图（带差异化记忆）…</div>
           <div className="muted small">
             {job.styleSummary ? `参考图风格：${job.styleSummary}` : '未提供参考图时按主题与西式审美原创设计'}
           </div>
@@ -239,7 +245,7 @@ export default function DesignStage({
                   onClick={ok ? () => setPreview(d) : undefined}
                 >
                   {ok ? (
-                    <LabelImage assetId={d.masterAssetId || d.assetId} alt={d.title} />
+                    <LabelImage assetId={d.assetId || d.masterAssetId} alt={d.title} />
                   ) : (
                     <div className="lb-img-ph">
                       {active && <span className="lb-spinner lb-spinner-sm" />}
@@ -296,7 +302,7 @@ export default function DesignStage({
             <div>
               <div className="lb-card-title" style={{ marginBottom: 2 }}>第二步 · 场景套图设置</div>
               <div className="muted small">
-                先在上方勾选并确认标准设计图，再填写场景要求；点底部按钮后才会生成白底主图与场景贴图。
+                先在上方勾选并确认标准设计图，再填写适用场景与物料材质；图3 / 图4 规格标注图为必备图，将按下方规格文字优先于其他场景先生成；点底部按钮后才会生成模糊背景主图与场景贴图。
               </div>
             </div>
             <span className="lb-step-pill">手动确认后开始</span>
@@ -336,7 +342,7 @@ export default function DesignStage({
               )}
             </div>
             <div className="field">
-              <label className="label" htmlFor="lb-scene-prompt">场景提示词（手动输入）</label>
+              <label className="label" htmlFor="lb-scene-prompt">适用场景（手动输入）</label>
               <input
                 id="lb-scene-prompt"
                 className="input"
@@ -353,14 +359,36 @@ export default function DesignStage({
                 onRemove={v => setSceneHistory(removeSceneHistory('scenePrompt', v))}
               />
             </div>
+            <div className="field">
+              <label className="label" htmlFor="lb-fig3-spec">图3规格尺寸请填入：</label>
+              <input
+                id="lb-fig3-spec"
+                className="input"
+                maxLength={160}
+                value={fig3Spec}
+                placeholder={defaultFig3}
+                onChange={e => setFig3Spec(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="lb-fig4-spec">图4规格尺寸请填入：</label>
+              <input
+                id="lb-fig4-spec"
+                className="input"
+                maxLength={160}
+                value={fig4Spec}
+                placeholder={defaultFig4}
+                onChange={e => setFig4Spec(e.target.value)}
+              />
+            </div>
             <div className="field lb-span-2">
-              <label className="label" htmlFor="lb-apply-scene">应用场景 / 材料（手动输入）</label>
+              <label className="label" htmlFor="lb-apply-scene">应用物料 / 材质 / 材料（手动输入）</label>
               <input
                 id="lb-apply-scene"
                 className="input"
                 maxLength={300}
                 value={applyScene}
-                placeholder="例如：贴杯子、书本、信封、礼品盒、牛皮纸袋…（写明材料 / 载体）"
+                placeholder="例如：贴杯子、书本、信封、礼品盒、牛皮纸袋…（写明物料 / 材质 / 材料）"
                 onChange={e => setApplyScene(e.target.value)}
                 onBlur={e => rememberApplyScene(e.target.value)}
               />
@@ -373,31 +401,37 @@ export default function DesignStage({
             </div>
           </div>
           <div className="lb-scene-hint">
-            💡 输入后会自动记住最近文字（显示在下方标签，点选免输入、点 × 删除），提交后后台会先用当前对话模型静默理解「场景 + 材料载体」再按结果生图。
+            💡 输入后会自动记住最近文字（显示在下方标签，点选免输入、点 × 删除），提交后后台会先用当前对话模型静默理解「适用场景 + 物料材质」再按结果生图。图3 / 图4 为**必备规格标注图**：始终包含在场景数内并**最先生成**（先图3、图4，再生成其余场景）；主体标贴占画面约 3/5，数量文字在画面上方左右居中、尺寸文字在下方左右居中，超大粗体 + 高对比撞色标签，一眼可读。
           </div>
         </div>
       )}
 
       {canConfigScene && (
-        <div className="lb-footbar">
-          <div className="muted small">
-            {busy && !designing ? '正在重绘标准设计图，请稍候… ' : null}
-            已确认 <b>{selected.length}</b> 款 · 每款 1 张白底主图 + <b>{effectiveSceneCount}</b> 张场景图
-            {(job.motifs || []).length > 0 && ` · 装饰元素 ${(job.motifs || []).length} 个`}
-            {existingSelectedImages > 0 && <span className="lb-warn-text"> · 已有套图 {existingSelectedImages} 张，重新生成将覆盖</span>}
+        <>
+          <div className="lb-footbar">
+            <div className="lb-footbar-inner">
+              <div className="muted small">
+                {busy && !designing ? '正在重绘标准设计图，请稍候… ' : null}
+                已确认 <b>{selected.length}</b> 款 · 每款 1 张模糊背景主图 + <b>{effectiveSceneCount}</b> 张场景图
+                {effectiveSceneCount >= 2 && ' · 含图3/图4 必备规格标注（优先）'}
+                {(job.motifs || []).length > 0 && ` · 装饰元素 ${(job.motifs || []).length} 个`}
+                {existingSelectedImages > 0 && <span className="lb-warn-text"> · 已有套图 {existingSelectedImages} 张，重新生成将覆盖</span>}
+              </div>
+              <div className="lb-actions">
+                <button type="button" className="btn" disabled={actionBusy || busy} onClick={onNew}>新建任务</button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={actionBusy || busy || !selected.length}
+                  onClick={startRender}
+                >
+                  {actionBusy || busy ? '处理中…' : `确认设计图并生成场景套图（${selected.length} 款）`}
+                </button>
+              </div>
+            </div>
           </div>
-          <div className="lb-actions">
-            <button type="button" className="btn" disabled={actionBusy || busy} onClick={onNew}>新建任务</button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={actionBusy || busy || !selected.length}
-              onClick={startRender}
-            >
-              {actionBusy || busy ? '处理中…' : `确认设计图并生成场景套图（${selected.length} 款）`}
-            </button>
-          </div>
-        </div>
+          <div className="lb-footbar-spacer" aria-hidden="true" />
+        </>
       )}
 
       {preview && (
@@ -405,7 +439,7 @@ export default function DesignStage({
           <button type="button" className="lb-lightbox-close" onClick={() => setPreview(null)}>×</button>
           <div className="lb-lightbox-body" onClick={e => e.stopPropagation()}>
             <div className="lb-lightbox-art square">
-              <LabelImage assetId={preview.masterAssetId || preview.assetId} mode="full" alt={preview.title} />
+              <LabelImage assetId={preview.assetId || preview.masterAssetId} mode="full" alt={preview.title} />
             </div>
             <div className="lb-lightbox-cap">
               #{preview.idx + 1} · {preview.title}

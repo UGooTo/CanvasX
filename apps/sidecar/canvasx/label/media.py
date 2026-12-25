@@ -7,14 +7,17 @@ import json
 from typing import Any
 
 from ..db import execute, fetchone, new_id, now
+from .constants import DESIGN_CENTER_CROP_RATIO, IMAGE_SIDE, IMAGE_SIZE
 
 try:
-    from PIL import Image, ImageDraw, ImageFilter
+    from PIL import Image, ImageDraw, ImageFilter, ImageOps, ImageStat
     _HAS_PIL = True
 except Exception:  # pragma: no cover
     Image = None  # type: ignore[assignment]
     ImageDraw = None  # type: ignore[assignment]
     ImageFilter = None  # type: ignore[assignment]
+    ImageOps = None  # type: ignore[assignment]
+    ImageStat = None  # type: ignore[assignment]
     _HAS_PIL = False
 
 
@@ -88,8 +91,96 @@ def make_model_data_url(raw: bytes, mime: str = "image/png", *, max_side: int = 
         return f"data:{mime};base64," + base64.b64encode(raw).decode()
 
 
-def extract_master(raw: bytes, shape: str = "round") -> tuple[bytes, str]:
-    """从生成的设计稿提取透明底母版 PNG（圆形 / 方形）；返回 (png_bytes, warning)。"""
+def _to_white_rgb(im: "Image.Image") -> "Image.Image":
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        bg = Image.new("RGB", im.size, (255, 255, 255))
+        bg.paste(im, mask=im.split()[-1])
+        return bg
+    return im.convert("RGB")
+
+
+def _encode_jpeg_data_url(im: "Image.Image", max_kb: int = 360) -> str:
+    """把 RGB 图压成受控体积 JPEG data URL（质量自适应，最低 45）。"""
+    q = 86
+    out = b""
+    while q >= 45:
+        buf = io.BytesIO()
+        # 4:2:0 子采样进一步减小体积；对参考图 / 质检图足够
+        im.save(buf, format="JPEG", quality=q, optimize=True, progressive=True,
+                subsampling=2)
+        out = buf.getvalue()
+        if len(out) <= max_kb * 1024:
+            break
+        q -= 8
+    return "data:image/jpeg;base64," + base64.b64encode(out).decode()
+
+
+def make_reference_sheet(asset_ids: list[str], *, max_side: int = 640, max_kb: int = 360) -> str | None:
+    """多张参考图拼成 1 张拼版 data URL（省算力：视觉风格分析只发 1 张图）。"""
+    if not _HAS_PIL:
+        return None
+    imgs: list["Image.Image"] = []
+    for aid in (asset_ids or [])[:4]:
+        got = load_asset_bytes(aid)
+        if not got:
+            continue
+        try:
+            imgs.append(_to_white_rgb(Image.open(io.BytesIO(got[0]))))
+        except Exception:
+            continue
+    if not imgs:
+        return None
+    if len(imgs) == 1:
+        im = imgs[0].copy()
+        im.thumbnail((max_side, max_side), Image.LANCZOS)
+        return _encode_jpeg_data_url(im, max_kb)
+    cols = 2
+    rows = (len(imgs) + cols - 1) // cols
+    gap = 8
+    cell = max(64, (max_side - gap) // cols)
+    sheet_w = cols * cell + gap * (cols - 1)
+    sheet_h = rows * cell + gap * (rows - 1)
+    sheet = Image.new("RGB", (sheet_w, sheet_h), (255, 255, 255))
+    for i, im in enumerate(imgs):
+        copy = im.copy()
+        copy.thumbnail((cell, cell), Image.LANCZOS)
+        x = (i % cols) * (cell + gap) + (cell - copy.width) // 2
+        y = (i // cols) * (cell + gap) + (cell - copy.height) // 2
+        sheet.paste(copy, (x, y))
+    return _encode_jpeg_data_url(sheet, max_kb)
+
+
+def local_image_check(raw: bytes, *, min_side: int = 320) -> dict[str, Any]:
+    """本地零算力图片校验：可解码、尺寸、非纯色/空白；替代常规场景的 VLM 质检。"""
+    if not _HAS_PIL:
+        return {"pass": True, "local": True, "skipped": True, "issues": []}
+    try:
+        im = Image.open(io.BytesIO(raw))
+        im.load()
+        w, h = im.size
+        issues: list[str] = []
+        if min(w, h) < min_side:
+            issues.append(f"分辨率偏低（{w}×{h}）")
+        g = im.convert("L")
+        g.thumbnail((160, 160), Image.BILINEAR)
+        stat = ImageStat.Stat(g)
+        std = float((stat.stddev or [0])[0])
+        if std < 6.0:
+            issues.append("画面疑似纯色/空白")
+        return {"pass": not issues, "local": True, "width": w, "height": h,
+                "contrast": round(std, 2), "issues": issues}
+    except Exception as exc:
+        return {"pass": False, "local": True, "issues": [f"图片文件损坏或无法解码：{exc}"][:1]}
+
+
+def extract_master(raw: bytes, shape: str = "round", background: str = "auto",
+                   target: int = IMAGE_SIDE) -> tuple[bytes, str]:
+    """从生成的设计稿提取透明底母版 PNG（圆形 / 方形）；返回 (png_bytes, warning)。
+
+    background="blur" 用于第一步模糊背景标准贴纸图：按画面中心 84% 裁切提取，
+    避免虚化背景被误判为标贴主体；background="auto" 维持白底/透明底检测。
+    """
     is_square = str(shape or "").lower() == "square"
     shape_label = "方形" if is_square else "圆形"
     _pil()
@@ -101,6 +192,10 @@ def extract_master(raw: bytes, shape: str = "round") -> tuple[bytes, str]:
     # 1) 优先用 alpha 通道找主体（生成图通常无 alpha → 走白底检测）
     alpha = im.split()[-1]
     bbox: tuple[int, int, int, int] | None = None
+    if str(background or "").lower() == "blur":
+        side0 = max(32, int(min(w, h) * DESIGN_CENTER_CROP_RATIO))
+        left0, top0 = (w - side0) // 2, (h - side0) // 2
+        bbox = (left0, top0, left0 + side0, top0 + side0)
     try:
         hist = alpha.histogram()
         transparent_ratio = sum(hist[:250]) / max(1, w * h)
@@ -165,8 +260,7 @@ def extract_master(raw: bytes, shape: str = "round") -> tuple[bytes, str]:
     mask = mask.resize((side, side), Image.LANCZOS)
     canvas.putalpha(mask)
 
-    # 5) 输出 1024 母版
-    target = 1024
+    # 5) 输出母版（全局 800×800）
     if side != target:
         canvas = canvas.resize((target, target), Image.LANCZOS)
 
@@ -180,10 +274,103 @@ def parse_size(size: str) -> tuple[int, int]:
         w, h = str(size).lower().replace("×", "x").split("x")
         return max(256, int(w)), max(256, int(h))
     except Exception:
-        return 1600, 1600
+        return IMAGE_SIDE, IMAGE_SIDE
 
 
-def compose_white_bg(master_png: bytes, output_size: str = "1600x1600", ratio: float = 0.78) -> bytes:
+def normalize_output(raw: bytes, output_size: str = IMAGE_SIZE) -> bytes:
+    """上游生图结果归一化为固定成品尺寸（默认 800×800 PNG，居中裁切铺满）。"""
+    _pil()
+    W, H = parse_size(output_size)
+    im = Image.open(io.BytesIO(raw))
+    im.load()
+    has_alpha = im.mode in ("RGBA", "LA", "P") and "transparency" in im.info or im.mode == "RGBA"
+    target_mode = "RGBA" if has_alpha else "RGB"
+    src = im.convert(target_mode)
+    out = ImageOps.fit(src, (W, H), Image.LANCZOS, centering=(0.5, 0.5))
+    buf = io.BytesIO()
+    out.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+
+def is_white_background(raw: bytes) -> bool:
+    """判断图片四角是否接近纯白（用于识别旧版纯白底设计稿，需本地补模糊背景）。"""
+    if not _HAS_PIL:
+        return False
+    try:
+        im = Image.open(io.BytesIO(raw)).convert("RGB")
+        w, h = im.size
+        patch = max(4, min(12, min(w, h) // 24))
+        boxes = [
+            (0, 0, patch, patch), (w - patch, 0, w, patch),
+            (0, h - patch, patch, h), (w - patch, h - patch, w, h),
+        ]
+        total = 0.0
+        for box in boxes:
+            stat = ImageStat.Stat(im.crop(box))
+            r, g, b = stat.mean[:3]
+            if min(r, g, b) < 247:
+                return False
+            total += (r + g + b) / 3.0
+        return total / len(boxes) >= 250.0
+    except Exception:
+        return False
+
+
+def compose_blur_bg(master_png: bytes, output_size: str = IMAGE_SIZE, ratio: float = 0.82) -> bytes:
+    """母版 → 模糊虚化背景 1:1 主图（本地确定性合成，绝不为纯白底；不耗算力）。"""
+    _pil()
+    import hashlib as _hashlib
+    W, H = parse_size(output_size)
+    im = Image.open(io.BytesIO(master_png)).convert("RGBA")
+    small = im.resize((32, 32), Image.BILINEAR)
+    pixels = [p for p in small.getdata() if p[3] > 40]
+    if pixels:
+        avg = tuple(sum(c[i] for c in pixels) // len(pixels) for i in range(3))
+    else:
+        avg = (206, 190, 164)
+
+    def tint(color: tuple[int, int, int], t: float) -> tuple[int, int, int]:
+        return tuple(int(round(color[i] * (1.0 - t) + 255.0 * t)) for i in range(3))
+
+    top = tint(avg, 0.62)
+    bottom = tint(avg, 0.34)
+    bg = Image.new("RGB", (W, H))
+    draw = ImageDraw.Draw(bg)
+    for y in range(H):
+        f = y / max(1, H - 1)
+        draw.line([(0, y), (W, y)],
+                  fill=tuple(int(round(top[i] * (1.0 - f) + bottom[i] * f)) for i in range(3)))
+    seed = int(_hashlib.md5(master_png[:4096]).hexdigest()[:8], 16)
+
+    def rnd() -> float:
+        nonlocal seed
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        return seed / 0x7FFFFFFF
+
+    side = min(W, H)
+    for _ in range(18):
+        r = int(side * (0.12 + rnd() * 0.30))
+        cx = int(rnd() * W)
+        cy = int(rnd() * H)
+        color = tint(avg, 0.18 + rnd() * 0.58)
+        draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=color)
+    try:
+        bg = bg.filter(ImageFilter.GaussianBlur(radius=max(10, int(side * 0.07))))
+    except Exception:
+        pass
+    canvas = bg.convert("RGBA")
+    diameter = max(64, int(side * max(0.4, min(0.9, ratio))))
+    paste = im.resize((diameter, diameter), Image.LANCZOS)
+    x = (W - diameter) // 2
+    y = (H - diameter) // 2
+    canvas.paste(paste, (x, y), paste)
+    buf = io.BytesIO()
+    canvas.convert("RGB").save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def compose_white_bg(master_png: bytes, output_size: str = IMAGE_SIZE, ratio: float = 0.78) -> bytes:
     """母版 → 纯白底 1:1 电商主图（本地确定性合成，纯白四角、标贴居中）。"""
     _pil()
     W, H = parse_size(output_size)

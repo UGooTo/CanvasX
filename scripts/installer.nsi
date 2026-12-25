@@ -27,7 +27,7 @@ VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "CanvasX"
 VIAddVersionKey "CompanyName" "DingYuChun"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 DingYuChun"
-VIAddVersionKey "FileDescription" "CanvasX 电商批量出图工作台"
+VIAddVersionKey "FileDescription" "CanvasX 鱼骨无限画布全能版"
 VIAddVersionKey "FileVersion" "${VERSION}"
 
 Page directory

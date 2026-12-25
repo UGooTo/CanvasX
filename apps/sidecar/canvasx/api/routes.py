@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from ..auth import UserCtx, build_authorize_url, current_user, exchange_code, generate_pkce, is_dev, verify_token
 from ..auth import session as login_session
 from ..billing import gen_hash, get_wallet, grant_credits, ledger, usage, verify
-from ..config import Settings, get_settings
+from ..config import APP_VERSION, Settings, get_settings
 from ..db import fetchall, fetchone, new_id, now
 from ..secret import delete_byok, save_byok
 from ..domain import PLATFORMS, PLATFORM_PRESETS, PROMPT_TEMPLATES
@@ -81,7 +81,7 @@ async def debug_log(body: DebugLogIn):
 async def health(request: Request):
     s: Settings = get_settings()
     return {
-        "app": "CanvasX", "version": "0.1.0", "author": "DingYuChun",
+        "app": "CanvasX", "version": APP_VERSION, "author": "DingYuChun（丁玉春）",
         "dev_mode": s.dev_mode, "provider_locked": s.provider_locked,
         "worker": bool(state(request).worker), "db": str(s.db_path),
     }
@@ -1251,6 +1251,37 @@ async def canvas_trash(request: Request):
     return {"canvases": cs}
 
 
+class TrashClearIn(BaseModel):
+    ids: list[str] | None = None
+
+
+@router.post("/canvases/trash/clear")
+async def canvas_trash_clear(body: TrashClearIn | None = None, user: UserCtx = Depends(current_user)):
+    """回收站批量彻底清理：ids 为空/缺省=全部清理，否则只清理选中项（仅作用于已删除画布）。"""
+    s = get_settings()
+    idx = _load_idx(s)
+    wanted = set(body.ids) if body is not None and body.ids is not None else None
+    removed: list[str] = []
+    kept: list[dict] = []
+    for c in idx.get("canvases", []):
+        if c.get("deletedAt") and (wanted is None or c.get("id") in wanted):
+            removed.append(str(c.get("id") or ""))
+        else:
+            kept.append(c)
+    if removed:
+        idx["canvases"] = kept
+        _save_idx(s, idx)
+        for cid in removed:
+            if not cid:
+                continue
+            for f in (_doc_file(s, cid), _cover_file(s, cid)):
+                try:
+                    f.unlink(missing_ok=True)
+                except Exception:
+                    pass
+    return {"ok": True, "removed": len(removed), "ids": removed}
+
+
 @router.post("/canvases/{cid}/restore")
 async def canvas_restore(cid: str, user: UserCtx = Depends(current_user)):
     s = get_settings()
@@ -1272,6 +1303,10 @@ async def canvas_purge(cid: str, user: UserCtx = Depends(current_user)):
     _save_idx(s, idx)
     try:
         _doc_file(s, cid).unlink(missing_ok=True)
+    except Exception:
+        pass
+    try:
+        _cover_file(s, cid).unlink(missing_ok=True)
     except Exception:
         pass
     return {"ok": True}

@@ -18,6 +18,7 @@ import httpx
 
 from ..config import Settings, get_settings
 from ..db import db, fetchall, now
+from .image_sizes import safe_request_size
 from .base import (
     Capability, GatewayContext, GatewayRequest, GatewayResult, ModelAdapter,
     ModelSpec, Usage,
@@ -173,10 +174,10 @@ class OpenAIImageAdapter(ModelAdapter):
             "model": req.model,
             "prompt": req.prompt,
             "n": int(p.get("n", 1)),
-            "size": p.get("size", "1024x1024"),
+            "size": safe_request_size(str(p.get("size", "1024x1024"))),
             "response_format": p.get("response_format", "url"),
         }
-        for k in ("quality", "style", "seed", "extra_body"):
+        for k in ("quality", "style", "seed", "extra_body", "watermark"):
             if k in p:
                 body[k] = p[k]
         # 图生图：上游 OpenAI 协议族 images 参数可为 url 数组或 b64_json 数组；

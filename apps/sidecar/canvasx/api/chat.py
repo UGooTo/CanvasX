@@ -273,11 +273,24 @@ async def chat_stream(body: StreamIn, request: Request, user: UserCtx = Depends(
         raise HTTPException(400, "消息不能为空")
 
     st = _state(request)
+    # 对话批量任务（docs/17）：待确认参数走对话内确认/抽取；运行中识别取消
+    try:
+        from ..chatbatch import service as cb_service
+        handled = await cb_service.handle_auto_stream(body.cid, content, body.model, st, user, conv)
+        if handled is not None:
+            return handled
+        auto_ctx = cb_service.progress_context(body.cid, user.sub)
+    except HTTPException:
+        raise
+    except Exception:
+        auto_ctx = ""
     if not st.ctx().api_key:
         raise HTTPException(503, "未配置算力凭据，请先在设置里填写 API Key")
     model = _resolve_model(request, body.model)
     _save_user_message(body.cid, content)
     messages = _build_context(conv, body.cid)
+    if auto_ctx:
+        messages.append({"role": "system", "content": auto_ctx.strip()})
 
     async def gen():
         chunks: list[str] = []

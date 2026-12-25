@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .api import AppState, router
 from .api.plugins import router as plugins_router
-from .config import get_settings
+from .config import APP_VERSION, get_settings
 from .db import init_db
 from .engine import TaskWorker
 from .secret import load_byok
@@ -43,6 +43,12 @@ async def lifespan(app: FastAPI):
         recover_stale_jobs()
     except Exception:
         pass
+    # 对话批量任务：上次中断的运行置为 paused，可点继续/重试（docs/17）
+    try:
+        from .chatbatch.runner import recover_runs
+        recover_runs()
+    except Exception:
+        pass
     # 物理清理软删除超 30 天的会话（docs/14 历史保留策略，启动时一次）
     try:
         from .api.chat import purge_old_conversations
@@ -58,7 +64,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(
         title="CanvasX sidecar",
-        version="0.1.0",
+        version=APP_VERSION,
         description="本地重计算服务 · 统一模型网关 · 持久化任务引擎",
         lifespan=lifespan,
     )
@@ -83,4 +89,6 @@ def create_app() -> FastAPI:
     app.include_router(redbook.router)
     from .api import label
     app.include_router(label.router)
+    from .api import chat_batch
+    app.include_router(chat_batch.router)
     return app

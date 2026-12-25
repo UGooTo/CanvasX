@@ -387,14 +387,17 @@ CREATE TABLE IF NOT EXISTS label_jobs (
   topic TEXT NOT NULL DEFAULT '',
   prompt_extra TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL DEFAULT 'other',
+  categories_json TEXT NOT NULL DEFAULT '[]',
   language TEXT NOT NULL DEFAULT 'en',
   shape TEXT NOT NULL DEFAULT 'round',
-  design_count INTEGER NOT NULL DEFAULT 10,
+  design_count INTEGER NOT NULL DEFAULT 1,
   scene_count INTEGER NOT NULL DEFAULT 5,
-  output_size TEXT NOT NULL DEFAULT '1600x1600',
+  output_size TEXT NOT NULL DEFAULT '800x800',
   motifs_json TEXT NOT NULL DEFAULT '[]',
   scene_prompt TEXT NOT NULL DEFAULT '',
   apply_scene TEXT NOT NULL DEFAULT '',
+  fig3_spec TEXT NOT NULL DEFAULT '48 Pcs ；1.8inch 4.5cm',
+  fig4_spec TEXT NOT NULL DEFAULT '96 Pcs ；1.8inch 4.5cm',
   scene_guide_json TEXT NOT NULL DEFAULT '{}',
   reference_asset_ids_json TEXT NOT NULL DEFAULT '[]',
   style_summary TEXT NOT NULL DEFAULT '',
@@ -457,3 +460,76 @@ CREATE TABLE IF NOT EXISTS label_events (
 );
 CREATE INDEX IF NOT EXISTS idx_label_events_job ON label_events(job_id, created_at);
 
+-- 省算力标准：参考图风格摘要缓存（同一批参考图跨任务复用视觉理解结果）
+CREATE TABLE IF NOT EXISTS label_ref_cache (
+  cache_key TEXT PRIMARY KEY,
+  summary TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+
+-- ── 对话批量任务（docs/17）──────────────────────────────────
+CREATE TABLE IF NOT EXISTS chat_auto_tasks (
+  id              TEXT PRIMARY KEY,
+  conv_id         TEXT NOT NULL,
+  user_sub        TEXT NOT NULL,
+  module_id       TEXT NOT NULL,
+  stage           TEXT NOT NULL DEFAULT 'await_file',
+  source_asset_id TEXT NOT NULL DEFAULT '',
+  source_name     TEXT NOT NULL DEFAULT '',
+  topics_json     TEXT NOT NULL DEFAULT '[]',
+  draft_json      TEXT NOT NULL DEFAULT '{}',
+  run_id          TEXT NOT NULL DEFAULT '',
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cat_conv ON chat_auto_tasks(conv_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_cat_stage ON chat_auto_tasks(stage);
+
+CREATE TABLE IF NOT EXISTS chat_batch_runs (
+  id               TEXT PRIMARY KEY,
+  task_id          TEXT NOT NULL DEFAULT '',
+  conv_id          TEXT NOT NULL,
+  user_sub         TEXT NOT NULL,
+  module_id        TEXT NOT NULL,
+  title            TEXT NOT NULL DEFAULT '',
+  config_json      TEXT NOT NULL DEFAULT '{}',
+  output_root      TEXT NOT NULL DEFAULT '',
+  topics_total     INTEGER NOT NULL DEFAULT 0,
+  topics_done      INTEGER NOT NULL DEFAULT 0,
+  topics_failed    INTEGER NOT NULL DEFAULT 0,
+  status           TEXT NOT NULL DEFAULT 'running',
+  cancel_requested INTEGER NOT NULL DEFAULT 0,
+  created_at       TEXT NOT NULL,
+  started_at       TEXT NOT NULL DEFAULT '',
+  finished_at      TEXT NOT NULL DEFAULT '',
+  updated_at       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cbr_conv ON chat_batch_runs(conv_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_cbr_status ON chat_batch_runs(status);
+
+CREATE TABLE IF NOT EXISTS chat_batch_items (
+  id           TEXT PRIMARY KEY,
+  run_id       TEXT NOT NULL,
+  seq          INTEGER NOT NULL,
+  topic        TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'pending',
+  label_job_id TEXT NOT NULL DEFAULT '',
+  export_dir   TEXT NOT NULL DEFAULT '',
+  images_ok    INTEGER NOT NULL DEFAULT 0,
+  error        TEXT NOT NULL DEFAULT '',
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  started_at   TEXT NOT NULL DEFAULT '',
+  finished_at  TEXT NOT NULL DEFAULT '',
+  updated_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cbi_run ON chat_batch_items(run_id, seq);
+
+CREATE TABLE IF NOT EXISTS chat_batch_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id     TEXT NOT NULL,
+  event      TEXT NOT NULL,
+  data_json  TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cbe_run ON chat_batch_events(run_id, id);

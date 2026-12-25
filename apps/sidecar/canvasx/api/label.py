@@ -17,12 +17,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..auth import UserCtx, current_user
 from ..db import fetchone
-from ..label import integrations, media, orchestrator, prompts, store
+from ..label import exporter, integrations, media, orchestrator, prompts, store
+from ..label.constants import DEFAULT_FIG3_SPEC, DEFAULT_FIG4_SPEC, IMAGE_SIZE
 from ..label.models import DesignPatch, LabelJobIn, RenderIn
 
 router = APIRouter(prefix="/api/label")
 
-ALLOWED_OUTPUT_SIZES = {"1600x1600", "1080x1080", "2048x2048"}
+ALLOWED_OUTPUT_SIZES = {IMAGE_SIZE}
 _CATEGORY_IDS = {c["id"] for c in prompts.meta_payload({})["categories"]}
 
 
@@ -87,11 +88,18 @@ def _validated_inputs(body: LabelJobIn) -> dict[str, Any]:
         raise HTTPException(400, "补充要求不能超过 2000 字")
     if body.shape not in ("round", "square"):
         raise HTTPException(400, "当前版本仅支持圆形或方形标贴")
-    if body.output_size not in ALLOWED_OUTPUT_SIZES:
-        raise HTTPException(400, "不支持的输出尺寸")
-    category = body.category.strip() if body.category else "other"
-    if category not in _CATEGORY_IDS:
-        category = "other"
+    # 全局设定：所有生图与成品统一 800×800（兼容旧草稿传入的历史尺寸，一律归一）
+    output_size = IMAGE_SIZE
+    raw_cats = list(body.categories or [])
+    if not raw_cats and body.category:
+        raw_cats = [body.category]
+    cats: list[str] = []
+    for token in raw_cats:
+        t = str(token or "").strip()[:40]
+        if t and t not in cats:
+            cats.append(t)
+    cats = cats[:12]
+    category = next((t for t in cats if t in _CATEGORY_IDS), "other")
     refs = _norm_refs(body.reference_asset_ids)
     # 装饰元素：默认 10 个由前端管理；支持用户自定义增删，自定义元素按名称 / 描述原样进入提示词
     motifs: list[str] = []
@@ -100,11 +108,16 @@ def _validated_inputs(body: LabelJobIn) -> dict[str, Any]:
         if mid and mid not in motifs:
             motifs.append(mid)
     motifs = motifs[:24]
+    fig3 = (body.fig3_spec or "").strip() or DEFAULT_FIG3_SPEC
+    fig4 = (body.fig4_spec or "").strip() or DEFAULT_FIG4_SPEC
+    if len(fig3) > 160 or len(fig4) > 160:
+        raise HTTPException(400, "图3 / 图4 规格尺寸文字不能超过 160 字")
     return {
         "topic": topic, "extra": extra, "category": category, "language": body.language,
         "shape": body.shape, "design_count": int(body.design_count),
-        "scene_count": int(body.scene_count), "output_size": body.output_size,
-        "refs": refs, "motifs": motifs,
+        "scene_count": int(body.scene_count), "output_size": output_size,
+        "refs": refs, "motifs": motifs, "fig3": fig3, "fig4": fig4,
+        "categories": cats or [category],
     }
 
 
@@ -117,7 +130,8 @@ async def create_job(body: LabelJobIn, request: Request, user: UserCtx = Depends
         user.sub, topic=v["topic"], prompt_extra=v["extra"], category=v["category"],
         language=v["language"], shape=v["shape"], design_count=v["design_count"],
         scene_count=v["scene_count"], output_size=v["output_size"],
-        reference_asset_ids=v["refs"], motifs=v["motifs"],
+        reference_asset_ids=v["refs"], motifs=v["motifs"], categories=v["categories"],
+        fig3_spec=v["fig3"], fig4_spec=v["fig4"],
     )
     store.add_event(row["id"], "job_created", {
         "topic": v["topic"], "category": v["category"], "designCount": v["design_count"],
@@ -140,7 +154,8 @@ async def revise_job(jid: str, body: LabelJobIn, request: Request, user: UserCtx
         jid, topic=v["topic"], prompt_extra=v["extra"], category=v["category"],
         language=v["language"], shape=v["shape"], design_count=v["design_count"],
         scene_count=v["scene_count"], output_size=v["output_size"],
-        reference_asset_ids=v["refs"], motifs=v["motifs"],
+        reference_asset_ids=v["refs"], motifs=v["motifs"], categories=v["categories"],
+        fig3_spec=v["fig3"], fig4_spec=v["fig4"],
     )
     store.add_event(jid, "job_revised", {
         "topic": v["topic"], "designCount": v["design_count"], "motifs": v["motifs"],
@@ -259,13 +274,23 @@ async def render_job(jid: str, request: Request, body: RenderIn | None = None,
         if body.scene_prompt is not None:
             sp = body.scene_prompt.strip()
             if len(sp) > 300:
-                raise HTTPException(400, "场景提示词不能超过 300 字")
+                raise HTTPException(400, "适用场景不能超过 300 字")
             fields["scene_prompt"] = sp
         if body.apply_scene is not None:
             ap = body.apply_scene.strip()
             if len(ap) > 300:
-                raise HTTPException(400, "应用场景 / 载体不能超过 300 字")
+                raise HTTPException(400, "应用物料 / 材质 / 材料不能超过 300 字")
             fields["apply_scene"] = ap
+        if body.fig3_spec is not None:
+            f3 = body.fig3_spec.strip()
+            if len(f3) > 160:
+                raise HTTPException(400, "图3规格尺寸不能超过 160 字")
+            fields["fig3_spec"] = f3 or DEFAULT_FIG3_SPEC
+        if body.fig4_spec is not None:
+            f4 = body.fig4_spec.strip()
+            if len(f4) > 160:
+                raise HTTPException(400, "图4规格尺寸不能超过 160 字")
+            fields["fig4_spec"] = f4 or DEFAULT_FIG4_SPEC
     if fields:
         changed_scene = (
             ("scene_prompt" in fields and fields["scene_prompt"] != (row.get("scene_prompt") or ""))
@@ -278,6 +303,8 @@ async def render_job(jid: str, request: Request, body: RenderIn | None = None,
             "sceneCount": fields.get("scene_count", row.get("scene_count")),
             "scenePrompt": bool(fields.get("scene_prompt", row.get("scene_prompt"))),
             "applyScene": bool(fields.get("apply_scene", row.get("apply_scene"))),
+            "fig3Spec": fields.get("fig3_spec", row.get("fig3_spec")),
+            "fig4Spec": fields.get("fig4_spec", row.get("fig4_spec")),
         })
     reset_existing = bool(body.reset_existing) if body is not None else False
     store.job_updated(jid, stage="rendering", status="running", error="")
@@ -300,52 +327,15 @@ async def regenerate_image(jid: str, iid: str, request: Request, user: UserCtx =
 
 
 def _date_code() -> str:
-    """导出文件名日期码：如 261224（YYMMDD，本地时间）。"""
-    return datetime.now().strftime("%y%m%d")
+    return exporter.date_code()
 
 
 def _safe_part(text: str, limit: int = 22) -> str:
-    cleaned = re.sub(r'[\\/:*?"<>|\s]+', "_", str(text or "")).strip("._ ")
-    return (cleaned[:limit] or "design")
+    return exporter.safe_part(text, limit)
 
 
 def _export_bundle(data: dict[str, Any]) -> tuple[str, list[tuple[str, bytes]], dict[str, Any]]:
-    """生成导出基础名（带日期）+ 文件清单（图片带日期）+ manifest。"""
-    date = _date_code()
-    base = f"CanvasX-贴纸图-{_safe_part(data.get('topic') or '')}-{date}"
-    manifest: dict[str, Any] = {
-        "topic": data["topic"], "category": data["category"], "language": data["language"],
-        "outputSize": data["outputSize"], "styleSummary": data["styleSummary"],
-        "scenePrompt": data.get("scenePrompt") or "", "applyScene": data.get("applyScene") or "",
-        "motifs": data.get("motifs") or [], "dateCode": date, "designs": [],
-    }
-    files: list[tuple[str, bytes]] = []
-    for d in data["designs"]:
-        entry: dict[str, Any] = {
-            "index": d["idx"] + 1, "title": d["title"], "spec": d["spec"], "images": [],
-        }
-        for im in d["images"]:
-            if im["status"] != "ok" or not im["assetId"]:
-                continue
-            got = media.load_asset_bytes(im["assetId"])
-            if not got:
-                continue
-            raw, mime = got
-            ext = ".jpg" if "jpeg" in (mime or "") else ".png"
-            kind = "white" if im["kind"] == "white" else "scene"
-            safe = _safe_part(f"{d['idx'] + 1:02d}_{d['title'] or 'design'}_{kind}_{im['idx']}_{date}", 72)
-            arc = f"{safe}{ext}"
-            files.append((arc, raw))
-            entry["images"].append({
-                "file": arc, "kind": im["kind"], "title": im["title"],
-                "sceneKey": im["sceneKey"], "meta": im.get("meta") or {},
-                "prompt": im.get("prompt") or "", "qa": im.get("qa") or {},
-                "usage": im.get("usage") or {},
-            })
-        if entry["images"]:
-            manifest["designs"].append(entry)
-    return base, files, manifest
-
+    return exporter.build_job_bundle(data)
 
 @router.get("/jobs/{jid}/export")
 async def export_job(jid: str, user: UserCtx = Depends(current_user)):

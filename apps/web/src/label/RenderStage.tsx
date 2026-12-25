@@ -1,4 +1,4 @@
-/** 标贴套图 · 阶段 3：套图生成进度（白底本地合成 + 场景图并行 + 质检）。 */
+/** 标贴套图 · 阶段 3：套图生成进度（模糊背景主图本地合成 + 场景图并行 + 质检）。 */
 import ActivityFeed from './ActivityFeed'
 import LabelImage from './LabelImage'
 import { sumUsageText } from './UsageBadge'
@@ -44,7 +44,7 @@ export default function RenderStage({ job, cancelling, events, onBack, onCancel 
             <span className="lb-spinner lb-spinner-sm" /> 正在生成电商套图
           </div>
           <div className="muted small">
-            {selectedCount} 款 × （1 白底主图 + {job.sceneCount} 场景图） · 白底本地合成，场景 AI 贴标 + 质检
+            {selectedCount} 款 × （1 模糊背景主图 + {job.sceneCount} 场景图） · 主图本地合成（非纯白底），场景 AI 贴标 + 质检
           </div>
         </div>
         <div className="lb-gen-stats">
@@ -69,7 +69,7 @@ export default function RenderStage({ job, cancelling, events, onBack, onCancel 
       <div className="lb-card" style={{ padding: '14px 16px' }}>
         <div className="progress" style={{ margin: 0 }}><i style={{ width: `${percent}%` }} /></div>
         <div className="muted small" style={{ marginTop: 8 }}>
-          白底主图本地合成（不改标贴文字），随后并行生成场景贴图；单张失败不阻塞其他图，可在结果页单独重试。
+          模糊背景主图本地合成（复用设计稿/虚化背景，不改标贴文字），随后并行生成场景贴图；单张失败不阻塞其他图，可在结果页单独重试。
         </div>
         {(job.scenePrompt || job.applyScene) && (
           <div className="lb-scene-running">
@@ -117,7 +117,7 @@ export default function RenderStage({ job, cancelling, events, onBack, onCancel 
                         </div>
                       )}
                       <span className={`lb-shot-badge ${im.kind === 'white' ? 'white' : ''}`}>
-                        {im.kind === 'white' ? '白底主图' : im.title}
+                        {im.kind === 'white' ? '模糊背景主图' : im.title}
                       </span>
                     </div>
                   </div>

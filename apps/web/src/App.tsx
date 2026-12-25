@@ -130,7 +130,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="content">
+        <main className={`content ${page === 'batch' ? 'content-batch' : ''}`}>
           {ready === 'fail' && (
             <div className="alert err">
               {t('not_ready')}：{bootErr}

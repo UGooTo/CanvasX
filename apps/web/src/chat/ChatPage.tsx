@@ -1,8 +1,12 @@
 /** AI 对话中心 · 对话主视窗（P3–P5：文本流式 + 附件 + 专家技能 + 图片生成 + 批量生图）。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { chatApi, stopStream, streamMessage, generateImage, generateBatch, analyzeAttachment, listExperts, listSkills } from './api'
+import {
+  chatApi, stopStream, streamMessage, generateImage, generateBatch, analyzeAttachment,
+  listExperts, listSkills, listBatchModules, getActiveAutoTask, createAutoTask,
+  attachAutoTaskFile, type AutoTask,
+} from './api'
 import { api } from '../api/client'
-import type { ChatMessage, ChatMode, Conversation, Expert, Skill } from '../types'
+import type { ChatAttachment, ChatMessage, ChatMode, Conversation, Expert, Skill } from '../types'
 import MessageBubble from './MessageBubble'
 import { AttachmentBar, ExpertPicker, PlusMenu, SkillPicker, useAttachmentState } from './PlusMenu'
 import './chat.css'
@@ -69,8 +73,67 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
   const streamIdRef = useRef('')
   const bufRef = useRef('')
   const timerRef = useRef<number | null>(null)
+  /* 对话批量任务（docs/17）：活跃自动任务 / 可选模块 / 卡片刷新 */
+  const [autoTask, setAutoTask] = useState<AutoTask | null>(null)
+  const [batchSupported, setBatchSupported] = useState<string[]>(['label'])
+  const [cardTick, setCardTick] = useState(0)
+  const [batchNote, setBatchNote] = useState('')
+  const convIdRef = useRef('')
+  const autoTaskRef = useRef<AutoTask | null>(null)
+  const refreshMessagesRef = useRef<(() => Promise<void>) | null>(null)
+  const refreshAutoRef = useRef<(() => Promise<void>) | null>(null)
+  useEffect(() => { convIdRef.current = convId }, [convId])
+  useEffect(() => { autoTaskRef.current = autoTask }, [autoTask])
+
+  const refreshAutoTask = useCallback(async () => {
+    const cid = convIdRef.current
+    if (!cid) { setAutoTask(null); return }
+    try {
+      const t = await getActiveAutoTask(cid)
+      if (convIdRef.current === cid) {
+        autoTaskRef.current = t
+        setAutoTask(t)
+        if (!t) setBatchNote('')
+      }
+    } catch { /* 后端未就绪时忽略 */ }
+  }, [])
+  refreshAutoRef.current = refreshAutoTask
+
+  const refreshMessages = useCallback(async () => {
+    const cid = convIdRef.current
+    if (!cid) return
+    try {
+      const ms = await chatApi.listMessages(cid)
+      if (convIdRef.current === cid) setMessages(ms)
+    } catch { /* ignore */ }
+  }, [])
+  refreshMessagesRef.current = refreshMessages
+
+  /* 上传附件后：若已绑定批量任务且是 txt/md，自动解析清单 */
+  const handleUploaded = useCallback(async (a: ChatAttachment) => {
+    setBatchNote('')
+    const t = autoTaskRef.current
+    if (!t || !['await_file', 'collecting', 'confirming'].includes(t.stage)) return
+    const ext = (a.name.split('.').pop() || '').toLowerCase()
+    if (ext !== 'txt' && ext !== 'md') {
+      setBatchNote(`批量任务需要 .txt / .md 清单文件（一行一个主题）；「${a.name}」未用于批量生成`)
+      return
+    }
+    try {
+      const updated = await attachAutoTaskFile(t.id, a.id)
+      if (convIdRef.current !== updated.convId) return
+      setErr('')
+      setAutoTask(updated)
+      autoTaskRef.current = updated
+      setCardTick(x => x + 1)
+    } catch (e) {
+      setErr(String((e as Error).message || e))
+      setCardTick(x => x + 1)
+    }
+  }, [])
+
   /* 附件状态（P3） */
-  const att = useAttachmentState(convId)
+  const att = useAttachmentState(convId, handleUploaded)
 
   const loadConvs = useCallback(async () => {
     try { setConvs(await chatApi.listConversations()) } catch { setConvs([]) }
@@ -112,7 +175,16 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
   useEffect(() => {
     void listExperts().then(setExperts).catch(() => {})
     void listSkills().then(setSkillList).catch(() => {})
+    void listBatchModules()
+      .then(mods => setBatchSupported(mods.filter(m => m.supported).map(m => m.id)))
+      .catch(() => { /* 回退内置 label */ })
   }, [])
+
+  /* 切换会话 / 打开会话后：同步活跃批量任务 */
+  useEffect(() => {
+    if (convId) void refreshAutoTask()
+    else setAutoTask(null)
+  }, [convId, refreshAutoTask])
 
   const expertName = useMemo(
     () => experts.find(e => e.id === expert)?.name || EXPERT_NAME_FALLBACK[expert] || '',
@@ -148,6 +220,16 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
     if (errorMsg) setErr(errorMsg)
     void loadConvs()
     setBusy(false)
+    /* 自动批量任务：后端可能追加了文字 / 运行卡消息，刷新消息与任务状态 */
+    if (autoTaskRef.current) {
+      const sync = () => {
+        void refreshMessagesRef.current?.()
+        void refreshAutoRef.current?.()
+        setCardTick(x => x + 1)
+      }
+      window.setTimeout(sync, 260)
+      window.setTimeout(sync, 820)
+    }
   }, [flushStream, loadConvs])
 
   /* 文本对话：SSE 流式 */
@@ -273,6 +355,44 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
     if (convId) void chatApi.patchConversation(convId, { mode: m }).catch(() => {})
   }, [convId])
 
+  const pickBatchModule = useCallback(async (moduleId: string) => {
+    const cid = convIdRef.current
+    if (!cid) return
+    setErr(''); setBatchNote('')
+    setMode('text')
+    try {
+      const res = await createAutoTask(cid, moduleId)
+      if (convIdRef.current !== cid) return
+      setAutoTask(res.task)
+      autoTaskRef.current = res.task
+      setCardTick(x => x + 1)
+      await refreshMessagesRef.current?.()
+      setPlusOpen(false)
+    } catch (e) {
+      setErr(String((e as Error).message || e))
+    }
+  }, [])
+
+  const handleTaskChanged = useCallback((t: AutoTask | null) => {
+    if (t === null) {
+      setAutoTask(prev => (prev ? null : prev))
+      setBatchNote('')
+      return
+    }
+    const activeNow = ['await_file', 'collecting', 'confirming', 'running'].includes(t.stage)
+    setAutoTask(prev => {
+      if (activeNow) return t
+      if (prev && prev.id === t.id) return null
+      return prev
+    })
+  }, [])
+
+  const handleBatchStarted = useCallback(() => {
+    void refreshMessagesRef.current?.()
+    void refreshAutoRef.current?.()
+    setCardTick(x => x + 1)
+  }, [])
+
   const pickExpert = useCallback((id: string) => {
     setExpert(id)
     if (convId) void chatApi.patchConversation(convId, { expert: id }).catch(() => {})
@@ -303,8 +423,16 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
     } finally { setAnalyzingId('') }
   }, [analyzingId, convId])
 
-  const placeholder = mode === 'image' ? '描述你想生成的图片…'
-    : mode === 'batch' ? '描述需求，或粘贴 SKU 清单（每行：SKU|描述）' : '输入消息，Enter 发送，Shift+Enter 换行'
+  const autoStage = autoTask?.stage || ''
+  const autoPlaceholder = autoTask
+    ? autoStage === 'await_file'
+      ? '请先用「＋ → 添加本地文件」上传 .txt / .md 清单（一行一个主题），再回来确认参数'
+      : autoStage === 'collecting' || autoStage === 'confirming'
+        ? '用一句话修改参数（如：场景图改成 5 张，适用场景客厅和书房），或回复「确认开始」'
+        : autoStage === 'running' ? '可询问生成进度，或回复「取消」停止当前批量任务' : ''
+    : ''
+  const placeholder = autoPlaceholder || (mode === 'image' ? '描述你想生成的图片…'
+    : mode === 'batch' ? '描述需求，或粘贴 SKU 清单（每行：SKU|描述）' : '输入消息，Enter 发送，Shift+Enter 换行')
 
   const helloSub = mode === 'text' ? '文字问答 · 文案生成 · 专家咨询'
     : mode === 'image' ? '文生图 · 参考套图（1–4 张）' : 'SKU 批量出图 · 提交后到任务台跑批'
@@ -342,7 +470,9 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
           )}
           {messages.map(m => (
             <MessageBubble key={m.id} m={m} busy={busy} isStreaming={m.id === streamIdRef.current}
-              onJumpBatch={id => onJumpBatch?.(id)} />
+              onJumpBatch={id => onJumpBatch?.(id)} cardTick={cardTick}
+              onTaskChanged={handleTaskChanged} onBatchStarted={handleBatchStarted}
+              onRunStatus={() => { void refreshAutoRef.current?.(); setCardTick(x => x + 1) }} />
           ))}
           {err && <div className="msg msg-ai"><div className="msg-bubble msg-error">发送失败：{err}</div></div>}
           <div ref={bottomRef} />
@@ -358,6 +488,7 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
               )}
             </div>
           )}
+          {batchNote && <div className="attach-hint batch-note">{batchNote}</div>}
           <textarea
             className="chat-input"
             rows={mode === 'batch' ? 4 : 2}
@@ -392,8 +523,19 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
               : <button className="chat-send" disabled={!input.trim()} onClick={() => void send()}>发送</button>}
           </div>
           {costHint && <div className="chat-cost-hint">💡 {costHint}</div>}
-          {(expert || skills.length > 0) && (
+          {(expert || skills.length > 0 || autoTask) && (
             <div className="chat-badges">
+              {autoTask && (
+                <span className="chat-badge batch-badge" title="当前会话已绑定对话批量任务">
+                  📦 批量任务 · 贴纸图定制
+                  {autoTask.topicsCount > 0 ? ` · ${autoTask.topicsCount} 个主题` : ''}
+                  {autoTask.stage === 'await_file' ? ' · 待上传清单'
+                    : autoTask.stage === 'collecting' || autoTask.stage === 'confirming' ? ' · 待确认参数'
+                      : autoTask.stage === 'running' && autoTask.run?.progress
+                        ? ` · 生成中 ${autoTask.run.progress.ok + autoTask.run.progress.failed}/${autoTask.run.progress.total}`
+                        : autoTask.stage === 'running' ? ' · 生成中' : ''}
+                </span>
+              )}
               {expert && <button className="chat-badge" onClick={() => setExpertOpen(true)} title="点击更换专家">
                 {expertName || '已选专家'}</button>}
               {skills.length > 0 && <button className="chat-badge" onClick={() => setSkillOpen(true)} title="点击更换技能">
@@ -416,6 +558,9 @@ export default function ChatPage({ onJumpBatch }: { onJumpBatch?: (batchId: stri
           activeSkills={skills}
           onPickExpert={pickExpert}
           onToggleSkill={toggleSkill}
+          batchSupported={batchSupported}
+          activeBatchModule={autoTask && ['await_file', 'collecting', 'confirming', 'running'].includes(autoTask.stage) ? autoTask.moduleId : undefined}
+          onPickBatchModule={id => { void pickBatchModule(id) }}
         />
       )}
 

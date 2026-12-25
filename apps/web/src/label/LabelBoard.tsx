@@ -203,10 +203,11 @@ export default function LabelBoard() {
       topic: latest.topic,
       promptExtra: latest.promptExtra || '',
       category: latest.category,
+      categories: (latest.categories && latest.categories.length) ? [...latest.categories] : [latest.category],
       language: latest.language,
       designCount: latest.designCount,
       sceneCount: latest.sceneCount,
-      outputSize: latest.outputSize,
+      outputSize: '800x800',
       motifs: [...(latest.motifs || [])],
       shape: latest.shape === 'square' ? 'square' : 'round',
       referenceAssetIds: [...(latest.referenceAssetIds || [])].slice(0, 4),
@@ -422,7 +423,7 @@ export default function LabelBoard() {
         <div>
           <div className="lb-eyebrow">STICKER STUDIO</div>
           <h1>贴纸图定制工作台</h1>
-          <div className="lb-sub">参考标贴图 → 标准贴纸图（圆形/方形 · 1–10 或自定义）→ 手动确认 → 场景与材料 → 套图</div>
+          <div className="lb-sub">参考标贴图 → 标准贴纸图（模糊背景 · 圆形/方形 · 1–10 或自定义）→ 手动确认 → 适用场景与物料材质 → 800×800 套图</div>
         </div>
         <div className="lb-actions">
           <button type="button" className="btn" onClick={() => setHistoryOpen(true)}>🕘 历史任务</button>

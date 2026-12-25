@@ -41,6 +41,8 @@ export default function CanvasListPage() {
   const [busy, setBusy] = useState(false)
   const [showTrash, setShowTrash] = useState(false)
   const [trash, setTrash] = useState<CanvasMeta[]>([])
+  const [trashMulti, setTrashMulti] = useState(false)
+  const [trashSel, setTrashSel] = useState<string[]>([])
   const importRef = useRef<HTMLInputElement>(null)
   const [templates, setTemplates] = useState<ReturnType<typeof pluginTemplates>>([])
 
@@ -131,13 +133,31 @@ export default function CanvasListPage() {
 
   const restore = async (c: CanvasMeta) => {
     await api.post(`/canvases/${c.id}/restore`, {})
+    setTrashSel(prev => prev.filter(id => id !== c.id))
     await load(); await loadTrash()
   }
 
   const purge = async (c: CanvasMeta) => {
     if (!window.confirm(`彻底删除「${c.title}」？不可恢复。`)) return
     await api.post(`/canvases/${c.id}/purge`, {})
+    setTrashSel(prev => prev.filter(id => id !== c.id))
     await loadTrash()
+  }
+
+  /** 回收站批量/全部清理：ids 缺省 = 全部清理；仅作用于已删除画布。 */
+  const purgeTrashBatch = async (ids?: string[]) => {
+    const targets = ids ? trash.filter(c => ids.includes(c.id)) : trash
+    if (!targets.length) return
+    const label = ids ? `所选 ${targets.length} 个画布` : `回收站全部 ${targets.length} 个画布`
+    if (!window.confirm(`彻底清理${label}？将同时移除画布文档与封面，不可恢复。`)) return
+    await api.post('/canvases/trash/clear', ids ? { ids: targets.map(c => c.id) } : {})
+    setTrashSel([])
+    await loadTrash()
+    await load()
+  }
+
+  const toggleTrashSel = (id: string) => {
+    setTrashSel(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]))
   }
 
   const exportJson = async (c: CanvasMeta) => {
@@ -167,24 +187,68 @@ export default function CanvasListPage() {
     .filter(c => ownerFilter === 'all' ? true : (c.owner || 'mine') === ownerFilter)
 
   if (showTrash) {
+    const allSelected = trash.length > 0 && trashSel.length === trash.length
     return (
       <div className="canvas-list">
         <div className="assets-head">
           <div><div className="eyebrow">WORKSPACE</div><h1 className="big">回收站</h1>
-            <div className="muted small">已删除的画布可在此恢复或彻底删除。</div></div>
-          <div className="row tight"><button className="btn" onClick={() => setShowTrash(false)}>返回画布</button></div>
+            <div className="muted small">已删除的画布可在此恢复、多选彻底清理或全部清理（不可恢复）。</div></div>
+          <div className="trash-bar">
+            <button className="btn" onClick={() => { setShowTrash(false); setTrashMulti(false); setTrashSel([]) }}>返回画布</button>
+            <button
+              className={`btn ${trashMulti ? 'btn-primary' : ''}`}
+              onClick={() => { setTrashMulti(v => !v); setTrashSel([]) }}
+            >{trashMulti ? '退出多选' : '多选'}</button>
+            {trashMulti && (
+              <>
+                <button
+                  className="btn"
+                  disabled={!trash.length}
+                  onClick={() => setTrashSel(allSelected ? [] : trash.map(c => c.id))}
+                >{allSelected ? '取消全选' : '全选'}</button>
+                <button
+                  className="btn btn-danger"
+                  disabled={!trashSel.length}
+                  onClick={() => void purgeTrashBatch(trashSel)}
+                >清理所选（{trashSel.length}）</button>
+                <span className="trash-sel-count">已选 {trashSel.length}/{trash.length}</span>
+              </>
+            )}
+            <button
+              className="btn btn-danger"
+              disabled={!trash.length}
+              onClick={() => void purgeTrashBatch()}
+            >全部清理</button>
+          </div>
         </div>
         <div className="asset-grid">
-          {trash.map(c => (
-            <div className="asset-card" key={c.id}>
-              <div className="card-title">{c.title}</div>
-              <div className="muted small">{c.cardCount} 个节点 · {rel(c.deletedAt || c.updatedAt)}</div>
-              <div className="card-foot">
-                <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void restore(c)}>恢复</button>
-                <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void purge(c)}>彻底删除</button>
+          {trash.map(c => {
+            const picked = trashSel.includes(c.id)
+            return (
+              <div
+                className={`asset-card trash-card ${trashMulti ? 'selectable' : ''} ${picked ? 'selected' : ''}`}
+                key={c.id}
+                onClick={trashMulti ? () => toggleTrashSel(c.id) : undefined}
+              >
+                {trashMulti && (
+                  <input
+                    type="checkbox"
+                    className="trash-check"
+                    checked={picked}
+                    aria-label={`选择 ${c.title}`}
+                    onClick={e => e.stopPropagation()}
+                    onChange={() => toggleTrashSel(c.id)}
+                  />
+                )}
+                <div className="card-title">{c.title}</div>
+                <div className="muted small">{c.cardCount} 个节点 · {rel(c.deletedAt || c.updatedAt)}</div>
+                <div className="card-foot" onClick={e => e.stopPropagation()}>
+                  <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void restore(c)}>恢复</button>
+                  <button className="btn" style={{ padding: '2px 8px' }} onClick={() => void purge(c)}>彻底删除</button>
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
         {!trash.length && <div className="muted small" style={{ padding: 40, textAlign: 'center' }}>回收站为空。</div>}
       </div>
@@ -215,7 +279,7 @@ export default function CanvasListPage() {
           <button className="btn" onClick={() => void shell.open('https://github.com/UGooTo/CanvasX')}>帮助</button>
           <button className="btn" onClick={() => { setOwnerFilter('shared'); window.alert('云端画布尚未接入账本，接入后此处显示协作画布。') }}>☁ 云端画布</button>
           <button className="btn" onClick={() => { setShowTrash(false); void load() }}>{showTrash ? '返回画布' : '全部画布'}</button>
-          <button className="btn" onClick={() => { setShowTrash(true); void loadTrash() }}>回收站</button>
+          <button className="btn" onClick={() => { setShowTrash(true); setTrashMulti(false); setTrashSel([]); void loadTrash() }}>回收站</button>
           <button className="btn" onClick={() => importRef.current?.click()}>导入画布</button>
           <input ref={importRef} type="file" accept=".json" style={{ display: 'none' }}
             onChange={e => { const f = e.target.files?.[0]; if (f) void importCanvas(f); e.target.value = '' }} />

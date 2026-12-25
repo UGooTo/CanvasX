@@ -1,7 +1,10 @@
 /** 标贴套图 · 阶段 1：参考图 + 主题/补充要求 + 数量/尺寸。 */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { errText, labelApi } from './api'
-import { clearDraft, defaultMotifLibrary, loadMotifLibrary, motifToken, saveDraft, saveMotifLibrary } from './store'
+import {
+  categoryDisplay, categoryToken, clearDraft, defaultCategoryLibrary, defaultMotifLibrary,
+  loadCategoryLibrary, loadMotifLibrary, motifToken, saveCategoryLibrary, saveDraft, saveMotifLibrary,
+} from './store'
 import LabelImage from './LabelImage'
 import type { LabelDraft, LabelJob, LabelMeta, LabelMotifItem } from './types'
 
@@ -25,11 +28,22 @@ async function fileToBase64(file: File): Promise<string> {
 export default function InputStage({ meta, initial, hasJob, editJobId, onCreated, onCancel }: Props) {
   const [topic, setTopic] = useState(initial.topic)
   const [promptExtra, setPromptExtra] = useState(initial.promptExtra)
-  const [category, setCategory] = useState(initial.category)
+  const initialCategories = (initial.categories && initial.categories.length
+    ? initial.categories
+    : [initial.category || meta.defaults.category || 'spice']).filter(Boolean)
+  const [categories, setCategories] = useState<string[]>(initialCategories)
+  const [categoryLibrary, setCategoryLibrary] = useState<LabelMotifItem[]>(() => {
+    const lib = loadCategoryLibrary(meta)
+    const extra = initialCategories
+      .filter(tok => !lib.some(c => categoryToken(c) === tok))
+      .map(tok => ({ id: `custom:${tok}`, name: tok, builtin: false }))
+    return [...lib, ...extra]
+  })
+  const [customCategory, setCustomCategory] = useState('')
   const [language, setLanguage] = useState(initial.language)
-  const [designCount, setDesignCount] = useState(Math.min(100, Math.max(1, initial.designCount || 10)))
-  const [customCountMode, setCustomCountMode] = useState((initial.designCount || 10) > 10)
-  const [customCountInput, setCustomCountInput] = useState(String((initial.designCount || 10) > 10 ? initial.designCount : 12))
+  const [designCount, setDesignCount] = useState(Math.min(100, Math.max(1, initial.designCount || 1)))
+  const [customCountMode, setCustomCountMode] = useState((initial.designCount || 1) > 10)
+  const [customCountInput, setCustomCountInput] = useState(String((initial.designCount || 1) > 10 ? initial.designCount : 12))
   const [motifs, setMotifs] = useState<string[]>(initial.motifs || [])
   const [motifLibrary, setMotifLibrary] = useState<LabelMotifItem[]>(() => {
     const lib = loadMotifLibrary(meta)
@@ -40,7 +54,7 @@ export default function InputStage({ meta, initial, hasJob, editJobId, onCreated
   })
   const [customMotif, setCustomMotif] = useState('')
   const [shape, setShape] = useState<'round' | 'square'>(initial.shape === 'square' ? 'square' : 'round')
-  const [outputSize, setOutputSize] = useState(initial.outputSize)
+  const outputSize = '800x800'
   const [refIds, setRefIds] = useState<string[]>(initial.referenceAssetIds.slice(0, 4))
   const [uploading, setUploading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -52,18 +66,21 @@ export default function InputStage({ meta, initial, hasJob, editJobId, onCreated
   const [pickerErr, setPickerErr] = useState('')
   const [pickerAssets, setPickerAssets] = useState<{ id: string; name: string }[]>([])
 
+  const primaryCategory = useMemo(
+    () => categories.find(t => meta.categories.some(c => c.id === t)) || 'other',
+    [categories, meta],
+  )
+
   useEffect(() => {
     saveDraft({
-      topic, promptExtra, category, language, designCount, sceneCount: meta.defaults.sceneCount || 5,
-      outputSize, motifs, shape, referenceAssetIds: refIds,
+      topic, promptExtra, category: primaryCategory, categories, language, designCount,
+      sceneCount: meta.defaults.sceneCount || 5, outputSize, motifs, shape, referenceAssetIds: refIds,
     })
-  }, [topic, promptExtra, category, language, designCount, outputSize, motifs, shape, refIds, meta.defaults.sceneCount])
+  }, [topic, promptExtra, primaryCategory, categories, language, designCount, outputSize, motifs, shape, refIds, meta.defaults.sceneCount])
 
   /* meta 到达后校正选项 */
   useEffect(() => {
-    if (!meta.categories.some(c => c.id === category)) setCategory(meta.defaults.category)
     if (!meta.languages.some(l => l.id === language)) setLanguage(meta.defaults.language)
-    if (!meta.outputSizes.some(s => s.id === outputSize)) setOutputSize(meta.defaults.outputSize)
     setDesignCount(c => Math.min(100, Math.max(1, c)))
   }, [meta]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -102,6 +119,42 @@ export default function InputStage({ meta, initial, hasJob, editJobId, onCreated
     setMotifs(prev => prev.filter(tok => allowed.has(tok)))
   }
 
+  /* ── 目标品类：可选、可多选、可自定义增删（与装饰元素一致，本地持久化） ── */
+  const persistCategoryLibrary = (next: LabelMotifItem[]) => {
+    setCategoryLibrary(next)
+    saveCategoryLibrary(next)
+  }
+
+  const toggleCategory = (token: string) => {
+    setCategories(prev => (prev.includes(token) ? prev.filter(x => x !== token) : [...prev, token]))
+  }
+
+  const addCustomCategory = () => {
+    const name = customCategory.trim().slice(0, 40)
+    if (!name) return
+    if (categoryLibrary.some(c => categoryToken(c) === name || c.name === name)) {
+      setCustomCategory('')
+      return
+    }
+    const item: LabelMotifItem = { id: `custom:${Date.now().toString(36)}`, name, builtin: false }
+    persistCategoryLibrary([...categoryLibrary, item])
+    setCategories(prev => (prev.includes(name) ? prev : [...prev, name]))
+    setCustomCategory('')
+  }
+
+  const removeCategory = (c: LabelMotifItem) => {
+    const token = categoryToken(c)
+    persistCategoryLibrary(categoryLibrary.filter(x => x.id !== c.id))
+    setCategories(prev => prev.filter(x => x !== token))
+  }
+
+  const resetCategoryLibrary = () => {
+    const defaults = defaultCategoryLibrary(meta)
+    persistCategoryLibrary(defaults)
+    const allowed = new Set(defaults.map(c => c.id))
+    setCategories(prev => prev.filter(tok => allowed.has(tok)))
+  }
+
   const onPickCount = (value: string) => {
     if (value === 'custom') {
       setCustomCountMode(true)
@@ -131,10 +184,7 @@ export default function InputStage({ meta, initial, hasJob, editJobId, onCreated
     setCustomCountInput(String(n))
   }
 
-  const catName = useMemo(
-    () => meta.categories.find(c => c.id === category)?.name || category,
-    [meta, category],
-  )
+  const catName = useMemo(() => categoryDisplay(categories, meta), [categories, meta])
 
   const onFiles = async (files: FileList | null) => {
     if (!files || !files.length) return
@@ -219,7 +269,7 @@ export default function InputStage({ meta, initial, hasJob, editJobId, onCreated
       ? Math.round(Number(customCountInput) || designCount || 1)
       : designCount))
     const draft: LabelDraft = {
-      topic: t, promptExtra: promptExtra.trim(), category, language,
+      topic: t, promptExtra: promptExtra.trim(), category: primaryCategory, categories, language,
       designCount: count, sceneCount: meta.defaults.sceneCount || 5, outputSize,
       motifs, shape, referenceAssetIds: refIds,
     }
@@ -291,16 +341,49 @@ export default function InputStage({ meta, initial, hasJob, editJobId, onCreated
           </div>
 
           <div className="field">
-            <div className="label">目标品类（用于匹配主体元素与场景库）</div>
-            <div className="lb-chips">
-              {meta.categories.map(c => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`lb-chip ${category === c.id ? 'on' : ''}`}
-                  onClick={() => setCategory(c.id)}
-                >{c.name}</button>
-              ))}
+            <div className="lb-row-between">
+              <div className="label">目标品类（可选 · 多选 · 可自定义增删，用于匹配主体元素与场景库）</div>
+              <span className="muted small">已选 {categoryLibrary.filter(c => categories.includes(categoryToken(c))).length} · 共 {categoryLibrary.length} 个</span>
+            </div>
+            <div className="lb-motif-list lb-category-list">
+              {categoryLibrary.map(c => {
+                const token = categoryToken(c)
+                const on = categories.includes(token)
+                return (
+                  <span key={c.id} className={`lb-motif-item ${on ? 'on' : ''}`}>
+                    <button
+                      type="button"
+                      className="lb-motif-main"
+                      aria-pressed={on}
+                      onClick={() => toggleCategory(token)}
+                    >{on ? '✓ ' : ''}{c.name}</button>
+                    <button
+                      type="button"
+                      className="lb-motif-x"
+                      title={`删除品类「${c.name}」`}
+                      aria-label={`删除品类：${c.name}`}
+                      onClick={() => removeCategory(c)}
+                    >×</button>
+                  </span>
+                )
+              })}
+              {categoryLibrary.length === 0 && <span className="muted small">已清空，可添加自定义品类或恢复默认</span>}
+            </div>
+            <div className="lb-motif-add">
+              <input
+                className="input"
+                maxLength={40}
+                value={customCategory}
+                placeholder="自定义目标品类，如：宠物用品 / 数码配件 / 手作饰品…"
+                aria-label="自定义目标品类"
+                onChange={e => setCustomCategory(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustomCategory() } }}
+              />
+              <button type="button" className="lb-mini-btn" onClick={addCustomCategory}>＋ 添加品类</button>
+              <button type="button" className="lb-mini-btn" onClick={resetCategoryLibrary} title="恢复默认 8 个目标品类">恢复默认</button>
+            </div>
+            <div className="muted small" style={{ marginTop: 6 }}>
+              默认：香料 / 调味料、咖啡 / 茶饮、烘焙 / 甜点、护肤 / 美妆、香薰 / 蜡烛、文具 / 手账、手工 / 礼品、其它 / 通用；可多选，点 × 删除，自定义品类会写入提示词并自动记住。
             </div>
           </div>
 
@@ -359,10 +442,8 @@ export default function InputStage({ meta, initial, hasJob, editJobId, onCreated
               </select>
             </div>
             <div className="field">
-              <label className="label">白底主图尺寸</label>
-              <select className="select" value={outputSize} onChange={e => setOutputSize(e.target.value)}>
-                {meta.outputSizes.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+              <label className="label">生图分辨率（全局固定）</label>
+              <div className="lb-static-pill">800 × 800 成品（上游 1024×1024 生图后本地压回，全部设计图 / 场景图 / 模糊背景主图统一）</div>
             </div>
             <div className="field">
               <div className="lb-row-between">
@@ -463,11 +544,22 @@ export default function InputStage({ meta, initial, hasJob, editJobId, onCreated
           <div className="lb-card lb-tips">
             <div className="lb-card-title">生成流程</div>
             <ol className="lb-tip-list">
-              <li><b>第一步 · 标准设计图</b>：按所选形状（默认圆形 / 可选方形）生成 {designCount} 张纯白底标准贴纸图（不含场景与道具），可单张重绘并手动确认。</li>
-              <li><b>第二步 · 场景套图</b>：确认后填写场景与载体，每款合成 {outputSize.replace('x', ' × ')} 白底主图 + 场景贴图，数量 3–10 或自定义。</li>
-              <li><b>后台理解</b>：场景生成前由当前对话模型静默理解「场景 + 应用载体」，再按结果生图。</li>
+              <li><b>第一步 · 标准设计图</b>：按所选形状（默认圆形 / 可选方形）生成 {designCount} 张标准贴纸图（模糊虚化背景，不含场景与道具），可单张重绘并手动确认；已开启跨任务差异化记忆，自动避开往期款名 / 元素 / 构图 / 字体。</li>
+              <li><b>第二步 · 场景套图</b>：确认后填写适用场景与物料材质，每款合成 800 × 800 模糊背景主图（非纯白底）+ 场景贴图，数量 3–10 或自定义；图3 / 图4 为必备规格标注图（始终生成且最先完成，主体占 3/5、上数量下尺寸高对比标注），其余数量生成其他场景。</li>
+              <li><b>后台理解</b>：场景生成前由当前对话模型静默理解「适用场景 + 物料材质」，并记忆往期场景避免同质化后再按结果生图。</li>
               <li><b>审核导出</b>：单张重绘、下载、ZIP、发射画布；Temu 草稿箱接口已预留。</li>
             </ol>
+            <div className="lb-cost-policy">
+              <div className="lb-cost-policy-title">⚡ 省算力标准 {meta.costPolicy?.version || 'v1'}</div>
+              <div className="lb-cost-policy-list">
+                {(meta.costPolicy?.highlights || [
+                  '800×800 全局固定分辨率，模糊背景主图/母版提取本地完成不耗算力',
+                  '主参考仅直传 1 张低分辨率；多参考拼版做一次风格分析并缓存',
+                  '母版参考每款编码一次复用全部场景',
+                  '图3 / 图4 为必备规格标注图（最先完成）；智能质检仅图3 / 图4 启用，不自动重绘',
+                ]).map((h, i) => <span key={i}>· {h}</span>)}
+              </div>
+            </div>
             <div className="lb-model-hint">
               <span>生图模型：{models.image || '未绑定'}</span>
               <span>规划模型：{models.chat || '未绑定（走内置模板）'}</span>
@@ -483,16 +575,19 @@ export default function InputStage({ meta, initial, hasJob, editJobId, onCreated
       </div>
 
       <div className="lb-footbar">
-        <div className="muted small">
-          {catName} · {shape === 'square' ? '方形' : '圆形'}贴纸 · {designCount} 张标准设计图 · 确认后再配场景套图 · 参考图 {refIds.length} 张
-        </div>
-        <div className="lb-actions">
-          {hasJob && <button type="button" className="btn" onClick={onCancel}>返回当前任务</button>}
-          <button type="button" className="btn btn-primary" disabled={submitting || uploading} onClick={() => void submit()}>
-            {submitting ? '正在提交…' : editJobId ? `重新生成 ${designCount} 张标准设计图` : `开始生成 ${designCount} 张标准设计图`}
-          </button>
+        <div className="lb-footbar-inner">
+          <div className="muted small">
+            {catName} · {shape === 'square' ? '方形' : '圆形'}贴纸 · {designCount} 张标准设计图 · 确认后再配场景套图 · 参考图 {refIds.length} 张
+          </div>
+          <div className="lb-actions">
+            {hasJob && <button type="button" className="btn" onClick={onCancel}>返回当前任务</button>}
+            <button type="button" className="btn btn-primary" disabled={submitting || uploading} onClick={() => void submit()}>
+              {submitting ? '正在提交…' : editJobId ? `重新生成 ${designCount} 张标准设计图` : `开始生成 ${designCount} 张标准设计图`}
+            </button>
+          </div>
         </div>
       </div>
+      <div className="lb-footbar-spacer" aria-hidden="true" />
 
       {err && <div className="alert err" style={{ marginTop: 12 }}>{err}</div>}
 

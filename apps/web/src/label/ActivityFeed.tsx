@@ -40,8 +40,8 @@ function eventText(e: LabelEvent, job: LabelJob): string {
     case 'scene_guide_ready': return '场景与载体需求理解完成，开始规划场景'
     case 'scenes_planning': return '正在规划场景与载体搭配…'
     case 'scenes_planned': return `场景规划完成（${d.count ?? ''} 张）`
-    case 'image_start': return d.kind === 'white' ? '正在合成白底主图（本地）' : `正在生成场景图：${title || '场景图'}`
-    case 'image_done': return d.kind === 'white' ? '白底主图合成完成' : `场景图已完成：${title || '场景图'}`
+    case 'image_start': return d.kind === 'white' ? '正在合成模糊背景主图（本地）' : `正在生成场景图：${title || '场景图'}`
+    case 'image_done': return d.kind === 'white' ? '模糊背景主图合成完成' : `场景图已完成：${title || '场景图'}`
     case 'image_failed': return `生成失败${title ? `：${title}` : ''}`
     case 'image_regen_start': return '正在重绘单张图片…'
     case 'render_done': return `套图生成完成（成功 ${d.ok ?? 0} 张）`
@@ -95,7 +95,7 @@ export default function ActivityFeed({ events, job, mode }: Props) {
       active: names.has('scenes_planning') && !names.has('scenes_planned'),
     },
     {
-      label: `合成白底主图（${whiteDone}/${Math.max(groups.length, 1)}）`,
+      label: `合成模糊背景主图（${whiteDone}/${Math.max(groups.length, 1)}）`,
       done: whiteDone >= Math.max(groups.length, 1),
       active: names.has('scenes_planned') && whiteDone < Math.max(groups.length, 1),
     },

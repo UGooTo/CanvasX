@@ -285,7 +285,7 @@ release/        已构建的安装包（不入库）
 
 | 版本 | 主要变化 | 产物 |
 |---|---|---|
-| **1.0.4** | **修复注册/登录内置窗口白屏关不掉**（WebView2 创建改异步命令）；窗口右下角常驻「↻ 刷新」「控制台」；API 设置注册区改双按钮「注册/登录」（应用内直达 `api.ugooto-ai.com/console`）与「去控制台操作」（默认浏览器 `api.ugooto-ai.com`） | `CanvasX_1.0.4_x64-setup.exe` + `.sig` + `latest.json` |
+| **1.0.4** | **修复注册/登录内置窗口白屏关不掉**（WebView2 创建改异步命令）；窗口右下角常驻「↻ 刷新」「控制台」；API 设置注册区改双按钮「注册/登录」（应用内直达 `api.ugooto-ai.com/console`）与「去控制台操作」（默认浏览器 `api.ugooto-ai.com`） | `CanvasX_1.0.4_x64-setup.exe` + `.sig`、macOS `.dmg` / `.app.tar.gz`（x64 + arm64）、Linux `.deb` / `.AppImage` + `latest.json` |
 | **1.0.3** | **头图即下 + 对话批量仅头图**：选稿卡片新增头图「下载」；对话批量场景图数量支持 0（仅头图，场景参数置灰，只导出头图 + manifest） | `CanvasX_1.0.3_x64-setup.exe` + `.sig`（本地测试包，并入 1.0.4） |
 | **1.0.2** | **对话「＋」添加批量任务 + 贴纸图定制对话批量自动工作流**（工作区模块自动同步；txt/md 清单对话确认参数 → 批量生成导出本地） | GitHub Release `v1.0.2`（Windows/Linux 资产 + `latest.json`） |
 | **1.0.1** | **1.0 正式版修复增强**：修复上游生图 size 最小面积（请求 1024 → 输出 800）；标准设计图默认 1 张；目标品类多选/自定义增删；生成按钮右下角；应用内极简注册登录窗口（api.ugooto-ai.com/login） | `CanvasX_1.0.1_x64-setup.exe` + `.sig`（本地测试包，待确认后发布 GitHub） |

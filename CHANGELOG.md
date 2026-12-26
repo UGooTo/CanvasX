@@ -6,7 +6,7 @@
 - **窗口内刷新**：新建内置窗口时通过 `initialization_script` 注入右下角悬浮工具条（不依赖页面 CSP、随每次导航自动挂载）：「↻ 刷新」`location.reload()`、「控制台」返回 `https://api.ugooto-ai.com/console`。
 - **设置页注册区改版**：去掉右侧 `api.ugooto-ai.com/login ↗` 文字链接；右侧改为上下两个按钮——「**注册/登录**」（应用内弹出注册登录页，失败自动回退系统浏览器并提示）、「**去控制台操作**」（默认浏览器打开 `https://api.ugooto-ai.com`）；左侧标题改为「还没有 API Key？」并保留操作步骤说明。
 - **文档**：`docs/13-操作手册.md` 第 3.1 节与 FAQ 同步并同步应用内 `manual.md`；README 增加 v1.0.4 说明。
-- **发布构建**：`release/CanvasX_1.0.4_x64-setup.exe`（39.43 MiB，41,344,856 字节，SHA256 `b15c8da718a1f4000fa8f40394563992bfde5a2a65f634c048b705b5f4ef1e51`）+ `.sig` + `latest.json`（GitHub Release `v1.0.4`）。
+- **发布构建**：`release/CanvasX_1.0.4_x64-setup.exe`（39.43 MiB，41,344,856 字节，SHA256 `b15c8da718a1f4000fa8f40394563992bfde5a2a65f634c048b705b5f4ef1e51`）+ `.sig` + `latest.json`（GitHub Release `v1.0.4`）；macOS（x64 / arm64 `.dmg`、`.app.tar.gz` + `.sig`）与 Linux（`.deb`、`.AppImage` + `.sig`）由 CI `CanvasX Release`（run 51974961940）补构建，经新增的 `Publish Release Assets` 工作流补传到同一 Release。
 
 ## 1.0.3 (2026-12-26) — 头图即下 / 对话批量仅头图模式（场景图数量 = 0）
 

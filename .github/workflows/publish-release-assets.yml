@@ -1,0 +1,73 @@
+name: Publish Release Assets
+
+# 把某次 CI run 的 macOS / Linux 产物直接补传到已发布的 Release（服务器侧下载+上传，避免本机慢网）。
+# 用法：Actions → Publish Release Assets → Run workflow，填 tag（如 v1.0.4）与 run_id。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '目标 Release tag（如 v1.0.4）'
+        required: true
+      run_id:
+        description: '来源 Actions run id'
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts (per-artifact folders, no merge)
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: canvasx-*
+          path: dl
+
+      - name: Normalize names and upload to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          ver="${TAG#v}"
+          out=out
+          mkdir -p "$out"
+          for d in dl/*/; do
+            art=$(basename "$d")
+            echo "== artifact: $art"
+            find "$d" -type f | sort
+            case "$art" in
+              canvasx-windows-*)
+                echo "skip windows artifact (local signed Windows build already on release)"
+                continue
+                ;;
+            esac
+            arch=""
+            case "$art" in
+              *macos-arm64*) arch="aarch64" ;;
+              *macos-x64*) arch="x64" ;;
+            esac
+            while IFS= read -r -d '' f; do
+              b=$(basename "$f")
+              case "$b" in
+                CanvasX.app.tar.gz) cp "$f" "$out/CanvasX_${ver}_${arch}.app.tar.gz" ;;
+                CanvasX.app.tar.gz.sig) cp "$f" "$out/CanvasX_${ver}_${arch}.app.tar.gz.sig" ;;
+                *) cp "$f" "$out/$b" ;;
+              esac
+            done < <(find "$d" -type f -print0)
+          done
+          echo "--- collected:"
+          ls -la "$out"
+          count=$(find "$out" -type f | wc -l)
+          if [ "$count" -eq 0 ]; then echo "no files to upload"; exit 1; fi
+          while IFS= read -r -d '' f; do
+            echo "upload $(basename "$f") ($(stat -c%s "$f") bytes)"
+            gh release upload "$TAG" "$f" -R "$GITHUB_REPOSITORY" --clobber
+          done < <(find "$out" -type f -print0)
+          echo "--- release assets now:"
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name)\t\(.size)"'

@@ -171,6 +171,9 @@ def test_modules_and_parser_api(client) -> None:
         and lab.get("accepts") == [".txt", ".md"], str(lab)[:120])
     _ok("modules default downloads outputDir", "Downloads" in str((lab.get("meta") or {}).get("defaultOutputDir", "")),
         str((lab.get("meta") or {}).get("defaultOutputDir")))
+    sc_lim = ((lab.get("meta") or {}).get("limits") or {}).get("sceneCount") or {}
+    _ok("sceneCount limit allows 0 (head-only)", sc_lim.get("min") == 0 and sc_lim.get("max") == 30
+        and "头图" in str((lab.get("meta") or {}).get("note") or ""), str(sc_lim) + str(lab.get("meta", {}).get("note")))
 
 
 def test_flow_and_runner(client) -> None:
@@ -213,6 +216,11 @@ def test_flow_and_runner(client) -> None:
     # 参数校验
     r = client.patch(f"/api/chat/auto/tasks/{tid}", json={"patch": {"sceneCount": 99}})
     _ok("patch invalid sceneCount 400", r.status_code == 400, r.text[:120])
+    r = client.patch(f"/api/chat/auto/tasks/{tid}", json={"patch": {"sceneCount": -1}})
+    _ok("patch negative sceneCount 400", r.status_code == 400, r.text[:120])
+    r = client.patch(f"/api/chat/auto/tasks/{tid}", json={"patch": {"sceneCount": 0}})
+    _ok("patch sceneCount=0 (head-only) 200", r.status_code == 200
+        and r.json()["task"]["draft"]["sceneCount"] == 0, r.text[:160])
     r = client.patch(f"/api/chat/auto/tasks/{tid}", json={"patch": {"shape": "tri"}})
     _ok("patch invalid shape 400", r.status_code == 400)
     # 确认前必须保存目录：先清空 outputDir 再确认 → 400
@@ -228,6 +236,15 @@ def test_flow_and_runner(client) -> None:
     task = client.get(f"/api/chat/auto/tasks/{tid}").json()["task"]
     _ok("nl patch applied", task["draft"]["sceneCount"] == 5 and task["draft"]["scenePrompt"] == "客厅、书房"
         and task["draft"]["applyScene"] == "贴杯子、贴牛皮纸袋" and task["stage"] == "collecting", str(task["draft"]))
+    # 自然语言：只要头图（sceneCount=0）
+    FakeGateway.extract_payload = {"intent": "update", "patch": {"sceneCount": 0}, "reply": "好的，只生成头图"}
+    r = client.post("/api/chat/stream", json={"cid": cid, "content": "只要头图，不要场景图"})
+    task = client.get(f"/api/chat/auto/tasks/{tid}").json()["task"]
+    _ok("nl head-only sceneCount=0", r.status_code == 200 and task["draft"]["sceneCount"] == 0
+        and "仅生成头图" in r.text, (r.text or "")[-160:])
+    FakeGateway.extract_payload = None
+    r = client.patch(f"/api/chat/auto/tasks/{tid}", json={"patch": {"sceneCount": 5}})
+    _ok("restore sceneCount=5", r.status_code == 200 and r.json()["task"]["draft"]["sceneCount"] == 5)
     # 设置保存目录（卡片 PATCH）
     r = client.patch(f"/api/chat/auto/tasks/{tid}", json={"patch": {"outputDir": out_dir}})
     _ok("patch outputDir", r.status_code == 200 and r.json()["task"]["draft"]["outputDir"] == out_dir)
@@ -361,6 +378,71 @@ def test_flow_and_runner(client) -> None:
     _ok("detach task", r.status_code == 200 and r.json().get("ok") is True, r.text[:120])
 
 
+def test_head_only_run(client) -> None:
+    """场景图数量 = 0：仅生成每主题设计稿头图，跳过套图渲染与场景图，导出目录仅含头图 + manifest。"""
+    st = client.app.state.state
+    st.byok_key = "test-key"
+    st.mode = "byok"
+    _setup_bindings(vision="")
+    out_dir = TMP + "-head"
+    os.makedirs(out_dir, exist_ok=True)
+    r = client.post("/api/chat/conversations", json={"title": "仅头图批量", "mode": "text"})
+    cid = r.json()["id"]
+    r = client.post("/api/chat/auto/tasks", json={"cid": cid, "moduleId": "label"})
+    tid = r.json()["task"]["id"]
+    txt = "仅头图主题甲\n仅头图主题乙\n".encode("utf-8")
+    at = client.post("/api/chat/attachments", json={"cid": cid, "name": "heads.txt", "mime": "text/plain",
+                                                   "data_base64": base64.b64encode(txt).decode()}).json()["attachment"]
+    client.post(f"/api/chat/auto/tasks/{tid}/file", json={"assetId": at["id"]})
+    r = client.patch(f"/api/chat/auto/tasks/{tid}", json={"patch": {
+        "outputDir": out_dir, "sceneCount": 0, "designCount": 2,
+        "scenePrompt": "不应生效的场景", "applyScene": "不应生效的物料"}})
+    _ok("head-only draft accepted", r.status_code == 200 and r.json()["task"]["draft"]["sceneCount"] == 0,
+        r.text[:160])
+    FakeGateway.calls = []
+    FakeGateway.image_calls = 0
+    FakeGateway.fail_image_at = None
+    FakeGateway.slow_delay = 0.0
+    FakeGateway.extract_payload = None
+    r = client.post("/api/chat/stream", json={"cid": cid, "content": "确认开始"})
+    _ok("head-only stream confirm", r.status_code == 200 and "仅生成贴纸头图" in r.text, (r.text or "")[-200:])
+    task = client.get(f"/api/chat/auto/tasks/{tid}").json()["task"]
+    rid = task.get("runId")
+    run = _wait(lambda: (lambda d: d if d.get("run", {}).get("status") in (
+        "completed", "partial", "failed", "cancelled", "paused") else None)(
+        client.get(f"/api/chat/batch/runs/{rid}").json()), timeout=40) or client.get(f"/api/chat/batch/runs/{rid}").json()
+    rr = run["run"]
+    _ok("head-only run completed", rr.get("status") == "completed" and rr["progress"]["ok"] == 2
+        and rr["progress"]["failed"] == 0, str(rr.get("progress")))
+    items = rr["items"]
+    _ok("head-only each item exports 2 heads", all(it["status"] == "ok" and it["imagesOk"] == 2 for it in items),
+        str([(it["seq"], it["imagesOk"]) for it in items]))
+    ok_dirs = True
+    for it in items:
+        d = Path(it["exportDir"])
+        names = sorted(p.name for p in d.iterdir())
+        pngs = [n for n in names if n.endswith(".png")]
+        if len(pngs) != 2 or not all("_head_" in n for n in pngs) or "manifest.json" not in names:
+            ok_dirs = False
+        mf = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+        if mf.get("mode") != "head_only" or len(mf.get("designs") or []) != 2:
+            ok_dirs = False
+        if any((im.get("kind") != "head") for des in mf.get("designs") or [] for im in des.get("images") or []):
+            ok_dirs = False
+    _ok("head-only dirs contain heads + manifest only", ok_dirs, str(items[0]["exportDir"]))
+    img_calls = [c for c in FakeGateway.calls if c["capability"] == Capability.IMAGE_SYNC]
+    _ok("head-only no scene image calls (designs only)", len(img_calls) == 4, f"image_calls={len(img_calls)}")
+    jid = items[0]["labelJobId"]
+    lj = client.get(f"/api/label/jobs/{jid}").json()
+    _ok("head-only label job stays review with 0 scene rows",
+        lj.get("sceneCount") == 0 and lj.get("stage") == "review"
+        and all(not (d.get("images") or []) for d in lj.get("designs") or [])
+        and all(d.get("status") == "ok" and d.get("assetId") for d in lj.get("designs") or []),
+        f"stage={lj.get('stage')} sceneCount={lj.get('sceneCount')}")
+    task = client.get(f"/api/chat/auto/tasks/{tid}").json()["task"]
+    _ok("head-only task done", task.get("stage") == "done", task.get("stage"))
+
+
 def main() -> None:
     init_db()
     app = create_app()
@@ -381,6 +463,7 @@ def main() -> None:
         with TestClient(app) as client:
             test_modules_and_parser_api(client)
             test_flow_and_runner(client)
+            test_head_only_run(client)
     finally:
         orchestrator.UnifiedGateway = orig_o  # type: ignore[assignment]
         planner.UnifiedGateway = orig_p  # type: ignore[assignment]

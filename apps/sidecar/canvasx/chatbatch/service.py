@@ -34,6 +34,15 @@ def is_confirm_text(text: str) -> bool:
     return _norm(text) in _CONFIRM_WORDS
 
 
+def _is_head_only(task: dict[str, Any]) -> bool:
+    try:
+        draft = json.loads(task.get("draft_json") or "{}")
+        raw = draft.get("sceneCount")
+        return int(raw if raw is not None else 5) == 0
+    except Exception:
+        return False
+
+
 def is_cancel_text(text: str) -> bool:
     n = _norm(text)
     return n in _CANCEL_WORDS or (("取消" in n or "停止" in n or "中止" in n) and len(n) <= 8)
@@ -247,6 +256,8 @@ def summarize_changes(old: dict[str, Any], new: dict[str, Any]) -> str:
             shown = {"en": "English", "zh": "中文", "bilingual": "中英"}.get(str(val), str(val))
         elif k == "outputDir":
             shown = str(val)
+        elif k == "sceneCount" and str(val).strip() in ("0", "0.0"):
+            shown = "0（仅生成头图，不生成场景图）"
         else:
             shown = str(val) if str(val).strip() else "（留空）"
         parts.append(f"{label}：{shown}")
@@ -292,7 +303,8 @@ async def handle_auto_stream(cid: str, content: str, model: str, st: Any, user: 
                 return _sse_reply(cid, f"还不能开始批量生成：{exc}")
             topics_n = int(run.get("topics_total") or 0)
             reply = (f"已开始批量生成：共 {topics_n} 个主题，保存目录 {run.get('output_root')}。"
-                     "进度会实时显示在下方运行卡片中，可随时取消；失败的主题可单独重试。")
+                     + ("本次仅生成贴纸头图（不生成场景图）。" if _is_head_only(active) else "")
+                     + "进度会实时显示在下方运行卡片中，可随时取消；失败的主题可单独重试。")
             _assistant_text(cid, reply)
             _assistant_card(cid, "auto_run", {"runId": run["id"]})
             return _sse_reply(cid, reply, add_text=False)
@@ -326,6 +338,8 @@ async def handle_auto_stream(cid: str, content: str, model: str, st: Any, user: 
                 return _sse_reply(cid, f"还不能开始：{exc}" + (f"\n{reply}" if reply else ""))
             head = reply or "已确认，开始批量生成。"
             full = f"{head}\n共 {int(run.get('topics_total') or 0)} 个主题，保存目录 {run.get('output_root')}。"
+            if _is_head_only(active):
+                full += "\n本次仅生成贴纸头图（不生成场景图）。"
             _assistant_text(cid, full)
             _assistant_card(cid, "auto_run", {"runId": run["id"]})
             return _sse_reply(cid, full, add_text=False)

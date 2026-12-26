@@ -151,28 +151,27 @@ th { color: var(--muted); font-weight: 500; }
 .settings-main > .card:last-child { margin-bottom: 0; }
 /* 鱼骨API 注册入口：醒目框，点击跳官方算力池注册 Key */
 .api-register-box {
-  display: flex; align-items: center; gap: 12px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   margin: 12px 0 16px;
   padding: 14px 16px;
   border: 1px solid var(--accent);
   border-radius: 12px;
   background: var(--accent-soft);
-  text-decoration: none;
   color: var(--text);
-  cursor: pointer;
-  transition: box-shadow .15s, transform .15s;
+  cursor: default;
 }
-.api-register-box:hover { box-shadow: 0 0 0 3px rgba(231, 20, 56, .15); }
 .api-register-ico { font-size: 24px; flex: 0 0 auto; }
-.api-register-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.api-register-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 240px; }
 .api-register-body b { font-size: 14px; }
 .api-register-body small { color: var(--muted); font-size: 12px; }
 .api-register-steps { line-height: 1.75; white-space: normal; word-break: break-word; }
-.api-register-arrow {
+.api-register-actions {
   margin-left: auto; flex: 0 0 auto;
-  font-size: 13px; font-weight: 600;
-  color: var(--accent);
-  white-space: nowrap;
+  display: flex; flex-direction: column; gap: 8px; min-width: 148px;
+}
+.api-register-btn {
+  width: 100%; justify-content: center; white-space: nowrap;
+  padding: 8px 14px; font-size: 13px; font-weight: 600; border-radius: 9px;
 }
 
 .checkline { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 8px 0; color: var(--text); }

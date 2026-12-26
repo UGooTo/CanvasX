@@ -1,8 +1,10 @@
 /** 贴纸图定制 · 阶段 2：标准设计图确认 + 场景套图设置（场景数 / 场景提示 / 应用载体）。 */
 import { useEffect, useMemo, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import ActivityFeed from './ActivityFeed'
 import LabelImage from './LabelImage'
 import UsageBadge from './UsageBadge'
+import { labelApi } from './api'
 import { categoryDisplay, loadSceneHistory, pushSceneHistory, removeSceneHistory } from './store'
 import type { LabelDesign, LabelEvent, LabelJob, LabelMeta, LabelRenderConfig } from './types'
 
@@ -18,6 +20,7 @@ interface Props {
   onShowResult?: () => void
   onCancel: () => void
   onNew: () => void
+  onNotice?: (msg: string) => void
 }
 
 function HistoryTags({ items, activeValue, onPick, onRemove }: {
@@ -50,9 +53,10 @@ function HistoryTags({ items, activeValue, onPick, onRemove }: {
 
 export default function DesignStage({
   job, meta, actionBusy, events, onToggleSelect, onRegenerateDesign, onStartRender,
-  onBackInput, onShowResult, onCancel, onNew,
+  onBackInput, onShowResult, onCancel, onNew, onNotice,
 }: Props) {
   const [preview, setPreview] = useState<LabelDesign | null>(null)
+  const [downloadingId, setDownloadingId] = useState('')
   const sceneMax = meta.limits?.sceneCount?.max || 30
   const sceneMin = meta.limits?.sceneCount?.min || 1
   const scenePresets = useMemo(() => {
@@ -119,6 +123,29 @@ export default function DesignStage({
       : `重新生成第 ${d.idx + 1} 张标准设计图（约 1 次生图调用）？`
     if (!window.confirm(msg)) return
     onRegenerateDesign(d)
+  }
+
+  const downloadHead = async (d: LabelDesign) => {
+    const aid = d.assetId || d.masterAssetId
+    if (!aid) {
+      onNotice?.('该款还没有可下载的贴纸头图')
+      return
+    }
+    if (downloadingId) return
+    setDownloadingId(d.id)
+    try {
+      const data = await labelApi.assetData(aid)
+      const now = new Date()
+      const pad = (n: number) => String(n).padStart(2, '0')
+      const stamp = `${String(now.getFullYear()).slice(2)}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`
+      const name = `label-head-${job.id.slice(-4)}-${String(d.idx + 1).padStart(2, '0')}-${stamp}.png`
+      const path = await invoke<string>('cx_export_file', { name, contentBase64: data.base64 })
+      onNotice?.(path ? `已下载贴纸头图：${path}` : '已下载贴纸头图')
+    } catch (e) {
+      onNotice?.(`下载头图失败：${(e as Error)?.message || e}`)
+    } finally {
+      setDownloadingId('')
+    }
   }
 
   const pickSceneCount = (value: string) => {
@@ -281,6 +308,15 @@ export default function DesignStage({
                     )}
                     {ok && (
                       <button type="button" className="lb-mini-btn" onClick={() => setPreview(d)}>预览</button>
+                    )}
+                    {ok && (
+                      <button
+                        type="button"
+                        className="lb-mini-btn"
+                        disabled={!!downloadingId || actionBusy}
+                        title="直接下载该款标准贴纸头图（模糊背景 800×800 PNG）到本机「下载」文件夹"
+                        onClick={() => void downloadHead(d)}
+                      >{downloadingId === d.id ? '下载中…' : '下载'}</button>
                     )}
                     <button
                       type="button"

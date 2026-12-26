@@ -107,9 +107,12 @@ export default function AutoTaskCard({ taskId, refreshTick = 0, onChanged, onSta
 
   const commitNumber = (key: 'sceneCount' | 'designCount' | 'concurrency', raw: string) => {
     if (!task || !draft) return
+    if (raw.trim() === '') { setDraft(task.draft); return }
     const n = Number(raw)
     if (!Number.isFinite(n)) { setDraft(task.draft); return }
-    const next = Math.max(1, Math.min(key === 'sceneCount' ? 30 : key === 'concurrency' ? 3 : 3, Math.round(n)))
+    const min = key === 'sceneCount' ? 0 : 1
+    const max = key === 'sceneCount' ? 30 : 3
+    const next = Math.max(min, Math.min(max, Math.round(n)))
     if (next === task.draft[key]) { setDraft(task.draft); return }
     setDraft(prev => (prev ? { ...prev, [key]: next } as LabelBatchDraft : prev))
     void patch({ [key]: next } as Partial<LabelBatchDraft>)
@@ -219,10 +222,13 @@ export default function AutoTaskCard({ taskId, refreshTick = 0, onChanged, onSta
 
   const stageText = STAGE_TEXT[task.stage] || task.stage
   const inactive = !active
-  const sceneEffective = Math.max(2, Number(draft.sceneCount) || 5)
-  const perTopic = Math.max(1, Number(draft.designCount) || 1) * (1 + sceneEffective)
+  const headOnly = Number(draft.sceneCount) === 0
+  const designN = Math.max(1, Number(draft.designCount) || 1)
+  const sceneEffective = headOnly ? 0 : Math.max(2, Number(draft.sceneCount) || 5)
+  const perTopic = designN * (headOnly ? 1 : 1 + sceneEffective)
   const estCalls = task.topicsCount * perTopic
   const topics = task.topics || []
+  const sceneLocked = busy || headOnly
 
   if (inactive) {
     const doneLike = ['done', 'running'].includes(task.stage)
@@ -235,7 +241,8 @@ export default function AutoTaskCard({ taskId, refreshTick = 0, onChanged, onSta
           </span>
         </div>
         <div className="auto-card-summary">
-          {task.sourceName ? `${task.sourceName} · ` : ''}{task.topicsCount} 个主题 · 每主题 {draft.designCount} 款设计图 + {sceneEffective} 张场景/标注图
+          {task.sourceName ? `${task.sourceName} · ` : ''}{task.topicsCount} 个主题 · 每主题 {designN} 款
+          {headOnly ? '贴纸头图（仅头图，不生成场景图）' : `设计图 + ${sceneEffective} 张场景/标注图`}
         </div>
         <div className="muted small">
           {task.stage === 'running' || task.stage === 'done'
@@ -294,47 +301,51 @@ export default function AutoTaskCard({ taskId, refreshTick = 0, onChanged, onSta
             </select>
           </label>
           <label className="auto-field">
-            <span>场景图数量（含图3/图4 必备标注图）</span>
-            <input className="input" type="number" min={1} max={30} value={draft.sceneCount} disabled={busy}
+            <span>场景图数量（0 = 仅生成头图）</span>
+            <input className="input" type="number" min={0} max={30} value={draft.sceneCount} disabled={busy}
               onFocus={() => { editingRef.current = true }}
               onBlur={e => { editingRef.current = false; commitNumber('sceneCount', e.target.value) }}
-              onChange={e => setLocal('sceneCount', e.target.value === '' ? 0 : Number(e.target.value))}
+              onChange={e => setLocal('sceneCount', e.target.value === '' ? ('' as unknown as number) : Number(e.target.value))}
             />
-            <small className="muted">生效张数 = max(2, {draft.sceneCount})；图3/图4 必备且最先完成</small>
+            <small className="muted">
+              {headOnly
+                ? '填 0 = 仅批量生成贴纸头图；不生成场景图 / 图3 / 图4，下方场景参数已停用'
+                : `生效张数 = max(2, ${draft.sceneCount || 0})；图3/图4 必备且最先完成。填 0 可只生成头图`}
+            </small>
           </label>
-          <label className="auto-field">
+          <label className={`auto-field ${headOnly ? 'off' : ''}`}>
             <span>适用场景</span>
-            <input className="input" maxLength={300} value={draft.scenePrompt} placeholder="例如：客厅、书房、办公室、厨房台面…"
-              disabled={busy}
+            <input className="input" maxLength={300} value={draft.scenePrompt} placeholder={headOnly ? '仅生成头图，无需填写' : '例如：客厅、书房、办公室、厨房台面…'}
+              disabled={sceneLocked}
               onFocus={() => { editingRef.current = true }}
-              onBlur={() => { editingRef.current = false; commitText('scenePrompt') }}
+              onBlur={() => { editingRef.current = false; if (!sceneLocked) commitText('scenePrompt') }}
               onChange={e => setLocal('scenePrompt', e.target.value)}
             />
           </label>
-          <label className="auto-field">
+          <label className={`auto-field ${headOnly ? 'off' : ''}`}>
             <span>应用物料 / 材质 / 材料</span>
-            <input className="input" maxLength={300} value={draft.applyScene} placeholder="例如：贴杯子、书本、牛皮纸袋、礼品盒…"
-              disabled={busy}
+            <input className="input" maxLength={300} value={draft.applyScene} placeholder={headOnly ? '仅生成头图，无需填写' : '例如：贴杯子、书本、牛皮纸袋、礼品盒…'}
+              disabled={sceneLocked}
               onFocus={() => { editingRef.current = true }}
-              onBlur={() => { editingRef.current = false; commitText('applyScene') }}
+              onBlur={() => { editingRef.current = false; if (!sceneLocked) commitText('applyScene') }}
               onChange={e => setLocal('applyScene', e.target.value)}
             />
           </label>
-          <label className="auto-field">
+          <label className={`auto-field ${headOnly ? 'off' : ''}`}>
             <span>图3规格尺寸</span>
             <input className="input" maxLength={160} value={draft.fig3Spec}
-              disabled={busy}
+              disabled={sceneLocked}
               onFocus={() => { editingRef.current = true }}
-              onBlur={() => { editingRef.current = false; commitText('fig3Spec') }}
+              onBlur={() => { editingRef.current = false; if (!sceneLocked) commitText('fig3Spec') }}
               onChange={e => setLocal('fig3Spec', e.target.value)}
             />
           </label>
-          <label className="auto-field">
+          <label className={`auto-field ${headOnly ? 'off' : ''}`}>
             <span>图4规格尺寸</span>
             <input className="input" maxLength={160} value={draft.fig4Spec}
-              disabled={busy}
+              disabled={sceneLocked}
               onFocus={() => { editingRef.current = true }}
-              onBlur={() => { editingRef.current = false; commitText('fig4Spec') }}
+              onBlur={() => { editingRef.current = false; if (!sceneLocked) commitText('fig4Spec') }}
               onChange={e => setLocal('fig4Spec', e.target.value)}
             />
           </label>
@@ -435,10 +446,17 @@ export default function AutoTaskCard({ taskId, refreshTick = 0, onChanged, onSta
         </div>
       </div>
 
-      <div className="auto-estimate">
-        共 <b>{task.topicsCount}</b> 个主题 · 每主题 1 张模糊背景主图 + <b>{Math.max(1, Number(draft.designCount) || 1)}</b> 款设计稿 + <b>{sceneEffective}</b> 张场景图（含图3/图4 必备标注图）· 预计生图调用约 <b>{estCalls}</b> 次
-        {estCalls > 1000 && <div className="auto-warn">调用量较大（{estCalls} 次），建议先用少量主题试跑，确认效果后再全量生成。</div>}
-      </div>
+      {headOnly ? (
+        <div className="auto-estimate">
+          共 <b>{task.topicsCount}</b> 个主题 · 每主题 <b>{designN}</b> 款贴纸头图（仅头图：不生成模糊背景主图副本 / 图3 / 图4 / 场景图，导出目录只保存头图 + manifest）· 预计生图调用约 <b>{estCalls}</b> 次
+          {estCalls > 1000 && <div className="auto-warn">调用量较大（{estCalls} 次），建议先用少量主题试跑，确认效果后再全量生成。</div>}
+        </div>
+      ) : (
+        <div className="auto-estimate">
+          共 <b>{task.topicsCount}</b> 个主题 · 每主题 1 张模糊背景主图 + <b>{designN}</b> 款设计稿 + <b>{sceneEffective}</b> 张场景图（含图3/图4 必备标注图）· 预计生图调用约 <b>{estCalls}</b> 次
+          {estCalls > 1000 && <div className="auto-warn">调用量较大（{estCalls} 次），建议先用少量主题试跑，确认效果后再全量生成。</div>}
+        </div>
+      )}
 
       <div className="auto-actions">
         <button type="button" className="btn" disabled={busy} onClick={() => void detach()}>解除任务</button>
@@ -450,7 +468,7 @@ export default function AutoTaskCard({ taskId, refreshTick = 0, onChanged, onSta
         </button>
       </div>
       <div className="muted small auto-tip">
-        💡 也可以直接在上方输入框用一句话改参数，例如：「场景图改成 5 张，适用场景客厅和书房，物料贴杯子和纸袋」；确认无误后回复「确认开始」。
+        💡 也可以直接在上方输入框用一句话改参数，例如：「场景图改成 5 张，适用场景客厅和书房，物料贴杯子和纸袋」；只需要头图就说「只要头图，不要场景图」（等价于场景图数量填 0）。确认无误后回复「确认开始」。
       </div>
     </div></div>
   )

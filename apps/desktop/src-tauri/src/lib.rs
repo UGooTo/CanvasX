@@ -454,15 +454,79 @@ fn cx_open_folder(path: String) -> Result<(), String> {
     open::that(dir).map_err(|e| e.to_string())
 }
 
+/// 注册 / 登录内置窗口顶部的刷新工具条（WebView2 初始化脚本注入，远程页面自带 CSP 不影响）。
+const AUTH_TOOLBAR_JS: &str = r#"(function () {
+  if (window.__cxAuthToolsInstalled) return;
+  window.__cxAuthToolsInstalled = true;
+  function mount() {
+    if (!document.body || document.getElementById('cx-auth-tools')) return;
+    var box = document.createElement('div');
+    box.id = 'cx-auth-tools';
+    box.style.position = 'fixed';
+    box.style.right = '16px';
+    box.style.bottom = '16px';
+    box.style.zIndex = '2147483647';
+    box.style.display = 'flex';
+    box.style.gap = '8px';
+    box.style.alignItems = 'center';
+    box.style.padding = '7px 8px';
+    box.style.borderRadius = '999px';
+    box.style.background = 'rgba(17,24,39,.92)';
+    box.style.boxShadow = '0 8px 24px rgba(0,0,0,.28)';
+    box.style.fontFamily = '-apple-system,"Segoe UI","Microsoft YaHei",sans-serif';
+
+    var refresh = document.createElement('button');
+    refresh.type = 'button';
+    refresh.id = 'cx-auth-refresh';
+    refresh.textContent = '↻ 刷新';
+    refresh.title = '刷新当前注册/登录页面';
+    refresh.style.border = '0';
+    refresh.style.borderRadius = '999px';
+    refresh.style.padding = '7px 14px';
+    refresh.style.background = '#2f6bff';
+    refresh.style.color = '#fff';
+    refresh.style.fontSize = '12px';
+    refresh.style.fontWeight = '600';
+    refresh.style.cursor = 'pointer';
+    refresh.onclick = function () { window.location.reload(); };
+
+    var consoleBtn = document.createElement('button');
+    consoleBtn.type = 'button';
+    consoleBtn.id = 'cx-auth-console';
+    consoleBtn.textContent = '控制台';
+    consoleBtn.title = '回到鱼骨API 控制台';
+    consoleBtn.style.border = '1px solid rgba(255,255,255,.35)';
+    consoleBtn.style.borderRadius = '999px';
+    consoleBtn.style.padding = '7px 14px';
+    consoleBtn.style.background = 'transparent';
+    consoleBtn.style.color = '#fff';
+    consoleBtn.style.fontSize = '12px';
+    consoleBtn.style.fontWeight = '600';
+    consoleBtn.style.cursor = 'pointer';
+    consoleBtn.onclick = function () { window.location.href = 'https://api.ugooto-ai.com/console'; };
+
+    box.appendChild(refresh);
+    box.appendChild(consoleBtn);
+    document.body.appendChild(box);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mount, { once: true });
+  } else {
+    mount();
+  }
+  window.addEventListener('load', mount, { once: true });
+})();"#;
+
 /// 打开无头极简注册 / 登录窗口：WebView 直接加载远程页面，无地址栏 / 工具栏，
 /// 仅保留系统标准最小化、最大化/还原、关闭按钮；重复点击聚焦已有窗口。
+/// 注意：必须是 async —— 同步命令在 Windows 主线程里执行，创建 WebView 会等待主线程消息循环而卡死（白屏且关不掉）。
 #[tauri::command]
-fn cx_open_auth_window(app: tauri::AppHandle, url: Option<String>) -> Result<(), String> {
+async fn cx_open_auth_window(app: tauri::AppHandle, url: Option<String>) -> Result<(), String> {
     use tauri::Manager;
     let target = url
         .map(|u| u.trim().to_string())
         .filter(|u| !u.is_empty())
-        .unwrap_or_else(|| "https://api.ugooto-ai.com/login".to_string());
+        .unwrap_or_else(|| "https://api.ugooto-ai.com/console".to_string());
     if let Some(win) = app.get_webview_window("ugooto-auth") {
         let _ = win.unminimize();
         let _ = win.show();
@@ -477,6 +541,7 @@ fn cx_open_auth_window(app: tauri::AppHandle, url: Option<String>) -> Result<(),
         .center()
         .resizable(true)
         .decorations(true)
+        .initialization_script(AUTH_TOOLBAR_JS)
         .build()
         .map_err(|e| format!("打开注册登录窗口失败：{e}"))?;
     Ok(())

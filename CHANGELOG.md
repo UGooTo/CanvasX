@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.4 (2026-12-26) — 修复注册/登录内置窗口白屏关不掉 + 注册区双按钮改版
+
+- **修复白屏/关不掉（根因）**：`cx_open_auth_window` 原为同步命令（在 Windows 主线程执行），内部 `WebviewWindowBuilder::build()` 会阻塞等待主线程消息循环创建 WebView2 → 死锁，窗口空白且无法关闭。改为 `async fn`（在异步线程执行，创建请求回到主线程处理），输入框/注册页均可正常加载与关闭；默认直达改为 `https://api.ugooto-ai.com/console`。
+- **窗口内刷新**：新建内置窗口时通过 `initialization_script` 注入右下角悬浮工具条（不依赖页面 CSP、随每次导航自动挂载）：「↻ 刷新」`location.reload()`、「控制台」返回 `https://api.ugooto-ai.com/console`。
+- **设置页注册区改版**：去掉右侧 `api.ugooto-ai.com/login ↗` 文字链接；右侧改为上下两个按钮——「**注册/登录**」（应用内弹出注册登录页，失败自动回退系统浏览器并提示）、「**去控制台操作**」（默认浏览器打开 `https://api.ugooto-ai.com`）；左侧标题改为「还没有 API Key？」并保留操作步骤说明。
+- **文档**：`docs/13-操作手册.md` 第 3.1 节与 FAQ 同步并同步应用内 `manual.md`；README 增加 v1.0.4 说明。
+- **发布构建**：`release/CanvasX_1.0.4_x64-setup.exe`（39.43 MiB，41,344,856 字节，SHA256 `b15c8da718a1f4000fa8f40394563992bfde5a2a65f634c048b705b5f4ef1e51`）+ `.sig` + `latest.json`（GitHub Release `v1.0.4`）。
+
+## 1.0.3 (2026-12-26) — 头图即下 / 对话批量仅头图模式（场景图数量 = 0）
+
+- **批量任务台「选稿及套图规划」头图下载**：每张已生成标准设计图卡片的操作行新增「**下载**」（预览 / 下载 / 重绘）；点击调用 `labelApi.assetData` + `cx_export_file` 直接把该款标准贴纸头图（模糊背景 800×800 PNG）保存到本机「下载」文件夹，文件名 `label-head-<任务号>-<序号>-<YYMMDD-HHmm>.png`，顶部提示完整路径；下载中按钮防重复点击；后面的场景图生成、确认选稿、套图导出流程完全不变。
+- **对话批量任务 · 仅头图模式**：`LabelBatchDraft.sceneCount` 范围扩为 **0–30**（`chatbatch/modules/label.py` 校验、`public_meta.limits.sceneCount.min=0`、`extract.py` 白名单说明与规则同步）；`sceneCount = 0` 时 `run_item` 在设计稿全部生成并自动全选后**跳过套图渲染**（不生成模糊背景主图副本 / 图3 / 图4 / 场景图，零额外生图调用），直接调用新增的 `exporter.export_heads_to_dir` 导出每款头图 `NN_标题_head_日期.png` + `manifest.json`（`mode: head_only`）；label_job 保持 `review` 阶段、`scene_count=0`，可在批量任务台历史里继续手动选稿配场景。
+- **参数确认卡**：场景图数量输入框 `min=0`；填 0 时「适用场景 / 应用物料 / 材质 / 材料 / 图3规格尺寸 / 图4规格尺寸」四个场景字段自动置灰禁用（`.auto-field.off`，暗/亮模式同步），提示「0 = 仅批量生成贴纸头图；不生成场景图 / 图3 / 图4，下方场景参数已停用」；预估区、已完成卡摘要、运行提示与自然语言提示同步改为仅头图口径（每主题 = 设计稿数 × 1 次生图调用）。
+- **对话与摘要**：自然语言「只要头图 / 只生成头图 / 不要场景图 / 场景图 0 张」→ `sceneCount=0`；变更回显「场景图数量：0（仅生成头图，不生成场景图）」；确认开始回复追加「本次仅生成贴纸头图（不生成场景图）」。
+- **文档与手册**：更新 `docs/13-操作手册.md`（0.5 / 0.6 / 3.6 / 第 4 节选稿页 / FAQ）并同步应用内 `manual.md`；`docs/17`、README 同步仅头图与头图下载说明。
+- **测试**：`tests/test_chat_batch.py` 扩充至 58 项全过（含仅头图模式：校验允许 0、拒绝 -1/31、自然语言「只要头图」→ 0、2 主题 × 2 款仅头图完整跑批只导出头图 + manifest、仅 4 次生图调用、无场景图记录）；`tests/test_label.py` 163 项全过。
+- **本地构建（未推送 GitHub，等待实机验收）**：`release/CanvasX_1.0.3_x64-setup.exe`（39.43 MiB，41,343,633 字节，SHA256 `1822a4e46fca1a687ef068e7e1021630faf5b7158f0d7ac934b60c5140c41227`）+ `.sig`；sidecar 冒烟返回 `limits.sceneCount = {min:0,max:30}` 与仅头图说明。
+
 ## 1.0.2 (2026-12-26) — 对话「添加批量任务」/ 贴纸图定制对话批量自动工作流
 
 - **对话「＋」菜单**：在「选择本地文件夹」下方新增「添加批量任务 ›」二级菜单；条目来自共享工作区注册表 `apps/web/src/batch/workspaces.tsx`（批量任务台与＋菜单共用），以后新增工作区模块自动同步；后端 `/api/chat/batch/modules` 标注支持的模块，未支持模块置灰「即将支持」。

@@ -502,6 +502,7 @@ export default function LabelBoard() {
           onShowResult={jobHasOkImages ? backToResult : undefined}
           onCancel={() => void handleCancel()}
           onNew={handleNew}
+          onNotice={notify}
         />
       )}
 

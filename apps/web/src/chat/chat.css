@@ -509,6 +509,18 @@
 .auto-field > span { font-weight: 600; }
 .auto-field .input, .auto-field .select { padding: 7px 9px; font-size: 13px; border-radius: 7px; }
 .auto-field small { font-size: 11px; line-height: 1.4; }
+.auto-field.off { opacity: .55; }
+.auto-field.off > span { color: var(--muted); }
+.auto-field.off .input,
+.auto-field.off .select,
+.auto-field .input:disabled,
+.auto-field .select:disabled {
+  background: var(--line); color: var(--muted); cursor: not-allowed;
+}
+:root[data-theme='light'] .auto-field.off .input,
+:root[data-theme='light'] .auto-field .input:disabled {
+  background: #f1f3f6; color: #9aa0ab; border-color: #e3e6ec;
+}
 .auto-span-2 { grid-column: 1 / -1; }
 .auto-chip-block { display: flex; flex-direction: column; gap: 6px; }
 .auto-chip-title { font-size: 12px; font-weight: 600; color: var(--muted); }

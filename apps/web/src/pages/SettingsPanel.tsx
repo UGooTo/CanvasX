@@ -165,6 +165,32 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
     } catch (e) { setMsg(String((e as Error).message || e)) }
   }
 
+  /** 应用内弹出鱼骨API 注册 / 登录页（内置窗口带刷新按钮；失败时回退系统浏览器） */
+  const openAuthInApp = async () => {
+    setMsg('')
+    try {
+      await shell.openAuthWindow('https://api.ugooto-ai.com/console')
+    } catch (e) {
+      const reason = String((e as Error)?.message || e)
+      try {
+        await shell.open('https://api.ugooto-ai.com/console')
+        setMsg(`应用内窗口打开失败（${reason}），已在默认浏览器打开注册 / 登录页`)
+      } catch (e2) {
+        setMsg(`打开注册 / 登录页失败：${reason}；${String((e2 as Error)?.message || e2)}`)
+      }
+    }
+  }
+
+  /** 用默认浏览器打开鱼骨API 控制台 */
+  const openConsoleInBrowser = async () => {
+    setMsg('')
+    try {
+      await shell.open('https://api.ugooto-ai.com')
+    } catch (e) {
+      setMsg(`打开默认浏览器失败：${String((e as Error)?.message || e)}`)
+    }
+  }
+
   return (
     <div className="settings-grid">
       <aside className="settings-side">
@@ -180,23 +206,31 @@ function ApiTab({ config, onChanged }: { config: AppConfig | null; onChanged: ()
       <div className="settings-main">
         <section className="card">
           <h2>平台信息 <span className="tag">Key 只存内存，不落盘、不记录</span></h2>
-          <a className="api-register-box" href="https://api.ugooto-ai.com/login" target="_blank" rel="noreferrer"
-             onClick={e => {
-               e.preventDefault()
-               const url = 'https://api.ugooto-ai.com/login'
-               void shell.openAuthWindow(url).catch(() => shell.open(url))
-             }}>
+          <div className="api-register-box">
             <span className="api-register-ico">🔑</span>
             <span className="api-register-body">
-              <b>还没有 API Key？点此注册</b>
+              <b>还没有 API Key？</b>
               <small className="api-register-steps">
                 操作：前往「鱼骨API」官方算力池：注册账号 / 登录后进入「控制台」-「API令牌」-「添加令牌」
                 <br />
                 选「智能自动」- 提交 - 复制并保存「专属 API Key」- 粘贴进来
               </small>
             </span>
-            <span className="api-register-arrow">api.ugooto-ai.com/login ↗</span>
-          </a>
+            <span className="api-register-actions">
+              <button
+                type="button"
+                className="btn btn-primary api-register-btn"
+                title="在应用内打开鱼骨API 注册 / 登录页（窗口右下角带刷新按钮）"
+                onClick={() => void openAuthInApp()}
+              >注册/登录</button>
+              <button
+                type="button"
+                className="btn api-register-btn"
+                title="在默认浏览器打开鱼骨API 控制台 https://api.ugooto-ai.com"
+                onClick={() => void openConsoleInBrowser()}
+              >去控制台操作</button>
+            </span>
+          </div>
           <div className="row">
             <div className="field"><label className="label">平台名称</label><input className="input" value="鱼骨API" readOnly /></div>
             <div className="field"><label className="label">平台 ID</label><input className="input mono" value="ugooto-token-pool" readOnly /></div>

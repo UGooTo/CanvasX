@@ -108,11 +108,11 @@ class LabelBatchModule:
             "languages": meta.get("languages") or [],
             "limits": {
                 "designCount": {"min": 1, "max": 3, "presets": [1, 2, 3]},
-                "sceneCount": {"min": 1, "max": 30, "presets": [3, 4, 5, 6, 7, 8, 9, 10]},
+                "sceneCount": {"min": 0, "max": 30, "presets": [3, 4, 5, 6, 7, 8, 9, 10]},
                 "concurrency": {"min": 1, "max": 3, "presets": [1, 2, 3]},
             },
             "defaultOutputDir": default_download_dir(),
-            "note": "图3/图4 为必备规格标注图，场景生效张数 = max(2, 场景数)；主图/图3/图4 均自动生成",
+            "note": "场景图数量填 0 = 仅批量生成贴纸头图（不生成场景图，场景相关参数不生效）；1–30 时生效张数 = max(2, 场景数)，图3/图4 为必备规格标注图且最先完成、主图/图3/图4 均自动生成",
         }
 
     def validate_draft(self, draft: dict[str, Any], *, require_output: bool) -> dict[str, Any]:
@@ -120,7 +120,7 @@ class LabelBatchModule:
         defaults = self.default_draft(None, "")
         out: dict[str, Any] = {}
         out["designCount"] = _as_int(d.get("designCount"), int(defaults["designCount"]), 1, 3, "每主题设计稿数量")
-        out["sceneCount"] = _as_int(d.get("sceneCount"), int(defaults["sceneCount"]), 1, 30, "场景图数量")
+        out["sceneCount"] = _as_int(d.get("sceneCount"), int(defaults["sceneCount"]), 0, 30, "场景图数量")
         out["scenePrompt"] = _clean_text(d.get("scenePrompt"), 300, "适用场景")
         out["applyScene"] = _clean_text(d.get("applyScene"), 300, "应用物料 / 材质 / 材料")
         out["fig3Spec"] = _clean_text(d.get("fig3Spec"), 160, "图3规格尺寸", DEFAULT_FIG3_SPEC) or DEFAULT_FIG3_SPEC
@@ -169,13 +169,14 @@ class LabelBatchModule:
         topic = item["topic"]
         cfg = draft
         try:
+            scene_count = int(cfg.get("sceneCount") if cfg.get("sceneCount") is not None else 5)
             job = label_store.create_job(
                 user_sub, topic=topic, prompt_extra=cfg.get("promptExtra") or "",
                 category=primary_category(cfg.get("categories") or ["other"]),
                 categories=cfg.get("categories") or ["other"],
                 language=cfg.get("language") or "en", shape=cfg.get("shape") or "round",
                 design_count=int(cfg.get("designCount") or 1),
-                scene_count=int(cfg.get("sceneCount") or 5),
+                scene_count=max(0, scene_count),
                 output_size=IMAGE_SIZE,
                 reference_asset_ids=list(cfg.get("referenceAssetIds") or []),
                 motifs=list(cfg.get("motifs") or []),
@@ -200,8 +201,17 @@ class LabelBatchModule:
                 return ItemResult(ok=False, error=(err or "设计稿生成失败")[:500])
             for d in all_designs:
                 label_store.update_design(d["id"], selected=(d["status"] == "ok"))
+            item_dir = ctx.run_dir / f"{int(item['seq']):03d}_{exporter.safe_part(topic, 30)}"
+            if scene_count <= 0:
+                # 仅头图模式：不做套图渲染（不生成模糊背景主图副本 / 图3 / 图4 / 场景图），直接导出设计稿头图
+                ctx.emit("item_stage", {"seq": item["seq"], "stage": "export", "jobId": job_id,
+                                        "headOnly": True})
+                fresh = label_store.get_job(job_id) or job
+                data = label_store.serialize_job(fresh)
+                exported = exporter.export_heads_to_dir(data, item_dir, date=ctx.date)
+                return ItemResult(ok=True, images_ok=int(exported["count"]), export_dir=str(item_dir))
             label_store.job_updated(
-                job_id, scene_count=int(cfg.get("sceneCount") or 5),
+                job_id, scene_count=scene_count,
                 scene_prompt=str(cfg.get("scenePrompt") or ""),
                 apply_scene=str(cfg.get("applyScene") or ""),
                 fig3_spec=str(cfg.get("fig3Spec") or DEFAULT_FIG3_SPEC),
@@ -219,7 +229,6 @@ class LabelBatchModule:
             if not ok_imgs:
                 return ItemResult(ok=False, error=str(job.get("error") or "没有成功生成的图片")[:500])
             data = label_store.serialize_job(job)
-            item_dir = ctx.run_dir / f"{int(item['seq']):03d}_{exporter.safe_part(topic, 30)}"
             exported = exporter.export_job_to_dir(data, item_dir, date=ctx.date)
             return ItemResult(ok=True, images_ok=int(exported["count"]), export_dir=str(item_dir))
         except asyncio.CancelledError:

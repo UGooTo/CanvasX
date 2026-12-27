@@ -312,6 +312,8 @@ release/        已构建的安装包（不入库）
 *   **邮箱**：dyc@ugooto.cn
 *   **Phoen**：190 06600 5584
 *   **WeChat**：yuguding
+*   
+**加入技术交流群**
 <img src="https://image.zhongzhuan.chat/2026/09/7b00b5226149.png" width="320" />
 **加入技术交流群**
 <img src="https://chn.picui.cn/15274/2026/12/28/6b31443e5f584.png" width="320" />

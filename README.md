@@ -307,3 +307,12 @@ release/        已构建的安装包（不入库）
 | 0.1.10 | 插件 P0（协议/校验/存储）+ 许可字体排版 + 指南按钮 | `release/CanvasX_0.1.10_x64-setup.exe` |
 
 完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。
+
+🤝 **联系我们**
+*   **邮箱**：dyc@ugooto.cn
+*   **Phoen**：190 06600 5584
+*   **WeChat**：yuguding
+<img src="https://image.zhongzhuan.chat/2026/09/7b00b5226149.png" width="320" />
+**加入技术交流群**
+<img src="https://chn.picui.cn/15274/2026/12/28/6b31443e5f584.png" width="320" />
+*   商务合作与技术交流，欢迎提交 Issues 或通过官网联系我们。
